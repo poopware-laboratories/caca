@@ -25,6 +25,7 @@ pub const Registers = registers.Registers;
 test {
     _ = selection;
     _ = history;
+    _ = @import("edit/history_test.zig");
     _ = registers;
     _ = motion;
     _ = @import("edit/repeat.zig");
