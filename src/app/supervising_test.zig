@@ -27,6 +27,14 @@ const Stops = struct {
     }
 };
 
+/// Stops the editor that catches it, as caca does with SIGTSTP. A stop
+/// signal left to its default action is discarded where the test
+/// process's group is orphaned (CI, `setsid`: POSIX, "orphaned process
+/// group"); SIGSTOP never is.
+fn stopSelf(_: posix.SIG) callconv(.c) void {
+    _ = std.c.raise(.STOP);
+}
+
 /// Watches the child as the editor's parent does, from `dir`, the editor
 /// started on `path`.
 fn watch(p: supervising.Parent, dir: std.Io.Dir, path: ?[]const u8, err: *std.Io.Writer) u8 {
@@ -98,7 +106,7 @@ test "supervising: an editor that stops is followed, then waited for again" {
     Stops.count = 0;
     const p = supervising.start(pty.slave, pty.slave) orelse {
         _ = std.c.raise(.STOP);
-        _ = std.c.raise(.TSTP);
+        _ = std.c.raise(.STOP);
         std.c._exit(4);
     };
     var buf: [64]u8 = undefined;
@@ -181,6 +189,10 @@ test "supervising: a stop asked of the parent stops the editor, and is followed"
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     EndOnStop.count = 0;
+    // The editor's handler, set before the fork so it is there before
+    // the signal comes; the parent's own replaces it here.
+    const catching: posix.Sigaction = .{ .handler = .{ .handler = stopSelf }, .mask = posix.sigemptyset(), .flags = 0 };
+    posix.sigaction(.TSTP, &catching, null);
     const p = supervising.start(pty.slave, pty.slave) orelse {
         while (true) _ = pause();
     };
