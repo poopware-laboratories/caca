@@ -1,8 +1,8 @@
 //! The crash journal's file: beside its document, hidden and named after
 //! it (`.notes.txt.journal`), so a later start finds the one a crash
 //! left. It starts with the header of the text the changes apply to, then
-//! takes each change set as it is made, synced, up to a limit
-//! (`journal/` has the format).
+//! takes each change set as it is made, synced, up to a limit; `read`
+//! gives it back to a later start (`journal/` has the format).
 
 const std = @import("std");
 const files = @import("file.zig");
@@ -31,6 +31,28 @@ pub fn name(buf: *[max_name]u8, base: []const u8) []const u8 {
     return std.fmt.bufPrint(buf, "{s}{s}" ++ suffix, .{ dot, kept }) catch unreachable;
 }
 
+/// The path of the journal of the document at `target`: beside it, in
+/// the same directory. Returns a slice of `buf`.
+pub fn pathOf(buf: *[Dir.max_path_bytes]u8, target: []const u8) error{NameTooLong}![]const u8 {
+    const doc = std.fs.path.basename(target);
+    var name_buf: [max_name]u8 = undefined;
+    const n = name(&name_buf, doc);
+    return std.fmt.bufPrint(buf, "{s}{s}", .{ target[0 .. target.len - doc.len], n }) catch error.NameTooLong;
+}
+
+pub const ReadError = files.LoadError;
+
+/// The journal an earlier session left beside the document at `target`,
+/// at most `limit` bytes; null when there is none. Caller owns the bytes.
+pub fn read(io: Io, gpa: std.mem.Allocator, dir: Dir, target: []const u8, limit: usize) ReadError!?[]u8 {
+    var buf: [Dir.max_path_bytes]u8 = undefined;
+    const p = try pathOf(&buf, target);
+    return files.load(io, gpa, dir, p, limit) catch |e| switch (e) {
+        error.NoDirectory => null,
+        else => |other| other,
+    };
+}
+
 pub const CreateError = File.OpenError || File.SetPermissionsError || File.WritePositionalError ||
     File.SyncError || error{ NameTooLong, Full };
 
@@ -55,10 +77,7 @@ pub const Journal = struct {
     pub fn create(io: Io, dir: Dir, target: []const u8, base: format.header.Base, limit: u64) CreateError!Journal {
         if (limit < format.header.len) return error.Full;
         var self: Journal = .{ .file = undefined, .path_buf = undefined, .path_len = 0, .written = 0, .limit = limit };
-        const doc = std.fs.path.basename(target);
-        var name_buf: [max_name]u8 = undefined;
-        const n = name(&name_buf, doc);
-        const p = std.fmt.bufPrint(&self.path_buf, "{s}{s}", .{ target[0 .. target.len - doc.len], n }) catch return error.NameTooLong;
+        const p = try pathOf(&self.path_buf, target);
         self.path_len = p.len;
         self.file = try dir.createFile(io, p, .{ .exclusive = true });
         errdefer {

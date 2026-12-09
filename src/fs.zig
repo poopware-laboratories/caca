@@ -28,6 +28,7 @@ test {
     _ = @import("fs/file_stop_test.zig");
     _ = @import("fs/journal_test.zig");
     _ = @import("fs/journal_more_test.zig");
+    _ = @import("fs/journal_read_test.zig");
     _ = @import("fs/file_path_test.zig");
     _ = @import("fs/file_dir_test.zig");
     _ = @import("fs/reason_test.zig");
