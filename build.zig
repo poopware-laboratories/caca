@@ -28,6 +28,9 @@ pub fn build(b: *std.Build) void {
     // editor, and the relocations llvm-bolt needs to move its code.
     const lto = b.option(std.zig.LtoMode, "lto", "Link-time optimization of the editor (default: none)");
     const emit_relocs = b.option(bool, "emit-relocs", "Keep the editor's relocations, for llvm-bolt (default: false)") orelse false;
+    // For the `tsan` CI job: every module built with the thread sanitizer,
+    // so a data race between the loop and a worker fails the test run.
+    const sanitize_thread = b.option(bool, "sanitize-thread", "Build with the thread sanitizer (default: false)");
 
     const mimalloc = b.dependency("mimalloc", .{});
 
@@ -40,6 +43,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "build_options", .module = options_mod }},
     });
     addMimalloc(mod, mimalloc, optimize, secure);
@@ -50,6 +54,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
             .imports = &.{.{ .name = "caca", .module = mod }},
         }),
     });
@@ -73,6 +78,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/root.zig"),
         .target = target,
         .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "caca", .module = mod }},
     });
 
@@ -89,6 +95,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = bench_optimize,
         .link_libc = true,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "build_options", .module = options_mod }},
     });
     addMimalloc(bench_lib, mimalloc, bench_optimize, secure);
@@ -115,6 +122,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = .safe,
         .link_libc = true,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "build_options", .module = options_mod }},
     });
     addMimalloc(safe_lib, mimalloc, .safe, secure);
@@ -154,6 +162,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/tools/ratio.zig"),
             .target = target,
             .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
             .imports = &.{.{ .name = "caca", .module = mod }},
         }),
     });
@@ -170,6 +179,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/tools/release.zig"),
             .target = target,
             .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
             .imports = &.{.{ .name = "caca", .module = mod }},
         }),
     });
