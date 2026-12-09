@@ -157,11 +157,11 @@ make more change nothing, and the message line says "too many selections
 | `:q!` | quit, discarding the changes in every buffer |
 | `:wq [file]` | write, optionally to `file`, then quit, unless another buffer has unsaved changes |
 | `:x` | write only if there are unsaved changes, then quit, unless another buffer has unsaved changes |
-| `:e <file>`, `:edit` | open `file` in a new buffer after the others and make it current (while several are open, the status line shows the current one's number and how many: `buf 2/3`), keeping the unsaved changes of the one left; switch to it if it is already open (the path as typed). An empty, unmodified buffer without a file gives its place to it. `:e` of the current file reloads it, refused while there are unsaved changes. During a save it waits, as `:q` does |
+| `:e <file>`, `:edit` | open `file` in a new buffer after the others and make it current (while several are open, the status line shows the current one's number and how many: `buf 2/3`), keeping the unsaved changes of the one left; switch to it if it is already open: under the same path, however its `.` components and slashes are spelled (`./a` is `a`), or, once read, as the same file unchanged since the buffer last read or wrote it (a link to it, `..`, an absolute path), saying so. An empty, unmodified buffer without a file gives its place to it. `:e` of the current file, however spelled, reloads it under the name it has, refused while there are unsaved changes. During a save it waits, as `:q` does |
 | `:e! [file]` | reload the current file from disk, discarding changes; with another `file`, as `:e` |
 | `:bn`, `:bnext` | switch to the next buffer, from the last to the first; refused while the current buffer is being saved |
 | `:bp`, `:bprevious` | switch to the previous buffer, from the first to the last; likewise |
-| `:b <name>`, `:buffer <name>` | switch to a buffer: `name` is its number, counted from 1 in the order they were opened, or its path, or a part of the path that only one buffer has; likewise refused during a save |
+| `:b <name>`, `:buffer <name>` | switch to a buffer: `name` is its number, counted from 1 in the order they were opened, or its path (`./a` is `a`), or a part of the path that only one buffer has; likewise refused during a save |
 | `:bd`, `:bdelete` | close the current buffer; the one after it takes its place, or the one before when it was the last, or an empty buffer without a file when it was the only one. Refused over unsaved changes and while the buffer is being saved |
 | `:bd!` | close the current buffer, discarding its unsaved changes; still refused while it is being saved |
 | `:<n>` | go to line `n` |

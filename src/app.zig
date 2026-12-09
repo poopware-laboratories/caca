@@ -34,6 +34,7 @@ test {
     _ = @import("app/buffers_test.zig");
     _ = @import("app/buffers_keys_test.zig");
     _ = @import("app/buffers_name_test.zig");
+    _ = @import("app/buffers_same_test.zig");
     _ = @import("app/editor_prompt_test.zig");
     _ = @import("app/editor_stop_test.zig");
     _ = @import("app/editor_view_test.zig");

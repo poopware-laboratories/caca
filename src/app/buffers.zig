@@ -85,6 +85,7 @@ pub fn switchTo(ed: *Editor, index: usize) void {
 pub const Ref = struct {
     doc: *const edit.Document,
     path: ?[]const u8,
+    disk: Disk,
     form: Form,
 };
 
@@ -92,9 +93,9 @@ pub const Ref = struct {
 pub fn buffer(ed: *const Editor, index: usize) Ref {
     const b = &ed.buffers;
     std.debug.assert(index < bufferCount(ed));
-    if (index == b.current) return .{ .doc = &ed.doc, .path = ed.path, .form = ed.form };
+    if (index == b.current) return .{ .doc = &ed.doc, .path = ed.path, .disk = ed.disk, .form = ed.form };
     const p = &b.others.items[if (index < b.current) index else index - 1];
-    return .{ .doc = &p.doc, .path = p.path, .form = p.form };
+    return .{ .doc = &p.doc, .path = p.path, .disk = p.disk, .form = p.form };
 }
 
 /// The first buffer besides the current one with unsaved changes.
@@ -117,11 +118,59 @@ pub fn othersUnsaved(ed: *Editor) bool {
     return true;
 }
 
-/// The buffer open on `path`, as typed.
+/// The buffer open on `path`, however its `.` components and slashes
+/// are spelled (`samePath`).
 pub fn find(ed: *const Editor, path: []const u8) ?usize {
     for (0..bufferCount(ed)) |i| {
         const p = buffer(ed, i).path orelse continue;
-        if (std.mem.eql(u8, p, path)) return i;
+        if (samePath(p, path)) return i;
+    }
+    return null;
+}
+
+/// The buffer open on the file read as `disk`: one that was this file,
+/// unchanged, when it was last read or written, whatever path it was
+/// reached by (a link, `..`, an absolute path).
+pub fn findFile(ed: *const Editor, disk: Disk) ?usize {
+    if (disk != .stamp) return null;
+    for (0..bufferCount(ed)) |i| {
+        const d = buffer(ed, i).disk;
+        if (d == .stamp and std.meta.eql(d.stamp, disk.stamp)) return i;
+    }
+    return null;
+}
+
+/// Whether `a` and `b` name the same file by their spelling alone: `.`
+/// components and repeated slashes change nothing (POSIX path
+/// resolution), except that exactly two leading slashes may mean
+/// something else. `..` may lead elsewhere past a link, so it counts as
+/// a name, as does a trailing slash or `.`, which names a directory.
+pub fn samePath(a: []const u8, b: []const u8) bool {
+    if (root(a) != root(b) or namesDirectory(a) != namesDirectory(b)) return false;
+    var ia = std.mem.tokenizeScalar(u8, a, '/');
+    var ib = std.mem.tokenizeScalar(u8, b, '/');
+    while (true) {
+        const x = nextName(&ia);
+        const y = nextName(&ib);
+        if (x == null or y == null) return x == null and y == null;
+        if (!std.mem.eql(u8, x.?, y.?)) return false;
+    }
+}
+
+/// How many slashes start `p`, as they count: none, one (or three and
+/// more), or exactly two.
+fn root(p: []const u8) u2 {
+    const n = std.mem.indexOfNone(u8, p, "/") orelse p.len;
+    return if (n == 2) 2 else @intFromBool(n > 0);
+}
+
+fn namesDirectory(p: []const u8) bool {
+    return std.mem.endsWith(u8, p, "/") or std.mem.eql(u8, p, ".") or std.mem.endsWith(u8, p, "/.");
+}
+
+fn nextName(it: *std.mem.TokenIterator(u8, .scalar)) ?[]const u8 {
+    while (it.next()) |name| {
+        if (!std.mem.eql(u8, name, ".")) return name;
     }
     return null;
 }
@@ -130,7 +179,7 @@ pub fn find(ed: *const Editor, path: []const u8) ?usize {
 /// opening one beside it: a reload of its file, or a file opened over an
 /// empty, unmodified buffer without one.
 pub fn loadsInPlace(ed: *const Editor, path: []const u8) bool {
-    if (ed.path) |p| return std.mem.eql(u8, p, path);
+    if (ed.path) |p| return samePath(p, path);
     return !ed.doc.isModified() and std.mem.eql(u8, ed.doc.text(), "\n");
 }
 

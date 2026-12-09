@@ -597,8 +597,14 @@ Safety first, then the biggest daily gains.
   - [x] S: the buffer in the status line: its number and how many are
         open, when there are several (`buf 2/3`, before the selections;
         the name gives way first on a narrow screen)
-  - [ ] S: `:e` and `:b` find an open buffer by the file its path names
-        (`fs/link.zig`), not only by the path as typed (`./a` and `a`)
+  - [x] S: `:e` and `:b` find an open buffer by the file its path names,
+        not only by the path as typed: `.` components and repeated
+        slashes are the same path (POSIX path resolution; `..` and
+        exactly two leading slashes are not folded), and a file `:e`
+        reads with the stamp of an open buffer (inode, size,
+        modification time) is that buffer, which covers links, `..`
+        and absolute paths with no extra read. `Stat` has no device
+        number, so the stamp stands in for one
 - **PR: a flaky test found by CI on 2026-11-15.** The pseudo-terminal
   test "the terminal closing keeps the file and recovers the changes
   beside it" failed once on macOS in ReleaseSafe, without output, and

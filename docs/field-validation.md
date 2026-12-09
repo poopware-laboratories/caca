@@ -79,7 +79,9 @@ its roadmap item, and not reported again.
    Open a second file with `:e`, change it, go back and forth with `:bn`
    and `:bp`, and check that `:q` names the buffer still unsaved. Open a
    third, reach each by `:b` with its number and with part of its name
-   (the status line shows `buf 2/3` and the like as you go),
+   (the status line shows `buf 2/3` and the like as you go), and with
+   `:e` through `./`, an absolute path and a symbolic link to it, which
+   each switch to it instead of opening it twice,
    and close one with `:bd` (refused while it has changes) and `:bd!`.
 2. **Serving as the Git editor.** Run `GIT_EDITOR=caca git commit` in
    `repo/` (`GIT_EDITOR` takes precedence over `core.editor` and `EDITOR`),
