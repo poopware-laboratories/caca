@@ -1,6 +1,8 @@
 //! Undo history: each edit is a revision holding its change set, the
 //! inverse change set and the selections before and after. Revisions with
-//! the same group number (one insert session, say) undo as one step.
+//! the same group number (one insert session, say) undo as one step, so
+//! only the first one's selections before and the last one's after are
+//! kept (`History.push`).
 
 const std = @import("std");
 const buffer = @import("../buffer.zig");
@@ -11,8 +13,10 @@ pub const Revision = struct {
     group: u64,
     changes: []Change,
     inverse: []Change,
+    /// Empty unless this revision starts its group.
     before: []Selection,
     before_main: usize,
+    /// Empty unless this revision is the newest of its group.
     after: []Selection,
     after_main: usize,
     /// Every changed and removed text, which `changes` and `inverse` point
@@ -95,11 +99,24 @@ pub const History = struct {
     }
 
     /// Records `rev` as the newest revision, dropping what could be redone.
-    /// Needs a `reserve` first; takes ownership of `rev`.
+    /// Needs a `reserve` first; takes ownership of `rev`. When `rev` joins
+    /// the newest revision's group, the selections between the two are
+    /// freed: a group is undone and redone whole, so only its first
+    /// `before` and its last `after` are ever restored.
     pub fn push(self: *History, gpa: std.mem.Allocator, rev: Revision) void {
         for (self.revisions.items[self.done..]) |*old| old.deinit(gpa);
         self.revisions.shrinkRetainingCapacity(self.done);
-        self.revisions.appendAssumeCapacity(rev);
+        var new = rev;
+        if (self.revisions.items.len > 0) {
+            const prev = &self.revisions.items[self.done - 1];
+            if (prev.group == new.group) {
+                gpa.free(prev.after);
+                prev.after = &.{};
+                gpa.free(new.before);
+                new.before = &.{};
+            }
+        }
+        self.revisions.appendAssumeCapacity(new);
         self.done += 1;
     }
 
