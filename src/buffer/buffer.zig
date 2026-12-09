@@ -30,6 +30,26 @@ pub const Buffer = struct {
         return .{ .gpa = gpa, .text = text, .line_starts = try lines.starts(gpa, text) };
     }
 
+    /// A buffer holding `text`, a slice of `owned`, without copying it
+    /// elsewhere: `text` moves to the front of `owned`, which is resized
+    /// to fit it with a newline added when it does not end with one.
+    /// Takes ownership of `owned`, which is freed on error.
+    pub fn initOwned(gpa: std.mem.Allocator, owned: []u8, text: []const u8) error{OutOfMemory}!Buffer {
+        std.debug.assert(@intFromPtr(text.ptr) >= @intFromPtr(owned.ptr));
+        const start = @intFromPtr(text.ptr) - @intFromPtr(owned.ptr);
+        std.debug.assert(start + text.len <= owned.len);
+        std.mem.copyForwards(u8, owned[0..text.len], owned[start..][0..text.len]);
+        const add = text.len == 0 or owned[text.len - 1] != '\n';
+        const size = text.len + @intFromBool(add);
+        const resized = if (size == owned.len) owned else gpa.realloc(owned, size) catch |e| {
+            gpa.free(owned);
+            return e;
+        };
+        errdefer gpa.free(resized);
+        if (add) resized[text.len] = '\n';
+        return .{ .gpa = gpa, .text = resized, .line_starts = try lines.starts(gpa, resized) };
+    }
+
     pub fn deinit(self: *Buffer) void {
         self.gpa.free(self.text);
         self.gpa.free(self.line_starts);

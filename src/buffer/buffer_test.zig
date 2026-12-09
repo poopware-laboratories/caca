@@ -20,6 +20,56 @@ test "buffer: init adds a final newline only when missing" {
     try expectEqual(1, c.lineCount());
 }
 
+test "buffer: initOwned keeps the very bytes it is given when they end in a newline" {
+    const owned = try gpa.dupe(u8, "ab\ncd\n");
+    var b: Buffer = try .initOwned(gpa, owned, owned);
+    defer b.deinit();
+    try std.testing.expectEqual(owned.ptr, b.bytes().ptr);
+    try expectEqualStrings("ab\ncd\n", b.bytes());
+    try expectEqual(2, b.lineCount());
+    try expectEqual(3, b.lineStart(1));
+}
+
+test "buffer: initOwned moves text that starts past the front of its bytes" {
+    const owned = try gpa.dupe(u8, "\xef\xbb\xbfab\ncd\n");
+    var b: Buffer = try .initOwned(gpa, owned, owned[3..]);
+    defer b.deinit();
+    try expectEqualStrings("ab\ncd\n", b.bytes());
+    try expectEqual(6, b.len());
+    try expectEqual(2, b.lineCount());
+}
+
+test "buffer: initOwned keeps only the text, not what follows it" {
+    const owned = try gpa.dupe(u8, "ab\nTAIL");
+    var b: Buffer = try .initOwned(gpa, owned, owned[0..3]);
+    defer b.deinit();
+    try expectEqualStrings("ab\n", b.bytes());
+    try expectEqual(1, b.lineCount());
+}
+
+test "buffer: initOwned adds a final newline only when missing" {
+    const a_bytes = try gpa.dupe(u8, "\xef\xbb\xbfx");
+    var a: Buffer = try .initOwned(gpa, a_bytes, a_bytes[3..]);
+    defer a.deinit();
+    try expectEqualStrings("x\n", a.bytes());
+    const c_bytes = try gpa.alloc(u8, 0);
+    var c: Buffer = try .initOwned(gpa, c_bytes, c_bytes);
+    defer c.deinit();
+    try expectEqualStrings("\n", c.bytes());
+    try expectEqual(1, c.lineCount());
+}
+
+test "buffer: initOwned frees its bytes when out of memory" {
+    try std.testing.checkAllAllocationFailures(gpa, struct {
+        fn run(a: std.mem.Allocator, text: []const u8, start: usize) !void {
+            const owned = try a.dupe(u8, text);
+            var b: Buffer = try .initOwned(a, owned, owned[start..]);
+            defer b.deinit();
+            try expectEqualStrings("one\ntwo\n", b.bytes());
+        }
+    }.run, .{ "\xef\xbb\xbfone\ntwo", 3 });
+}
+
 test "buffer: line starts, ends and contents" {
     var b: Buffer = try .init(gpa, "one\n\nthree\n");
     defer b.deinit();

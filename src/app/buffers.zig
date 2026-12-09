@@ -50,7 +50,13 @@ pub fn bufferCount(ed: *const Editor) usize {
 /// file), as a new buffer after the others, and makes it current. Both
 /// are copied. Out of memory leaves every buffer as it was.
 pub fn open(ed: *Editor, path: ?[]const u8, text: []const u8) error{OutOfMemory}!void {
-    var doc: edit.Document = try .init(ed.gpa, text);
+    return adopt(ed, path, try .init(ed.gpa, text));
+}
+
+/// As `open`, with the buffer's document made already. Takes ownership
+/// of `doc`, freed on error.
+pub fn adopt(ed: *Editor, path: ?[]const u8, doc_in: edit.Document) error{OutOfMemory}!void {
+    var doc = doc_in;
     errdefer doc.deinit();
     const owned = if (path) |p| try ed.gpa.dupe(u8, p) else null;
     errdefer if (owned) |p| ed.gpa.free(p);
