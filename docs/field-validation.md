@@ -135,6 +135,12 @@ its roadmap item, and not reported again.
    - Close it again with changes while `:e` reads a large file from a
      slow disk (a network mount, or `/proc`-throttled I/O): the recovery
      file must appear at once, without waiting for the read.
+   - `kill -9` the editor (the child `caca` process; the parent is the
+     one the shell started) in insert mode: the shell's prompt must come
+     back in a cooked terminal, off the alternate screen, with a message
+     naming the file's journal, and `$?` must be 137. Ctrl-z, and
+     `kill -TSTP` or `kill -TERM` sent to the parent, must suspend or
+     end the editor as they do without one.
    - Edit a file, then `kill -9` the editor: its journal
      (`.<file>.journal`, owner-only) must be beside it, holding every
      change since it was read. After `:w` it must be gone until

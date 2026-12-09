@@ -10,6 +10,7 @@ const exit = @import("exit.zig");
 const loop = @import("loop.zig");
 const Session = @import("session.zig").Session;
 const recovery = @import("recovery.zig");
+const supervising = @import("supervising.zig");
 
 /// What editing needs from the process.
 pub const Env = struct {
@@ -20,17 +21,28 @@ pub const Env = struct {
     /// The terminal: keys come from `in`, frames go to `out`.
     in: std.posix.fd_t,
     out: std.posix.fd_t,
+    /// Run the editor as the child of a parent that puts the terminal back
+    /// if it dies (`supervising.zig`). Only the process itself sets it:
+    /// a test that forked would run the editor twice.
+    supervise: bool = false,
 };
 
 /// The size used when the terminal does not report one.
 pub const fallback_size: term.Size = .{ .width = 80, .height = 24 };
 
 /// Edits the first of `files` (none: a scratch buffer) until the editor
-/// quits or the terminal goes away. Errors are reported on `err`.
+/// quits or the terminal goes away. Errors are reported on `err`. With
+/// `env.supervise` and a terminal, this process becomes the parent: it
+/// forks the editor and returns the code its end gives.
 pub fn edit(env: Env, files: []const []const u8, err: *std.Io.Writer) std.Io.Writer.Error!exit.Code {
+    const path: ?[]const u8 = if (files.len > 0) files[0] else null;
+    if (env.supervise) {
+        if (supervising.start(env.in, env.out)) |parent| {
+            return @fromBackingInt(parent.watch(env.io, env.dir, path, err, supervising.stopHere));
+        }
+    }
     // The file is read before the terminal is touched, so a file that
     // cannot be opened is said plainly on the shell's own screen.
-    const path: ?[]const u8 = if (files.len > 0) files[0] else null;
     var session = Session.init(env.gpa, env.io, env.dir, path, fallback_size.width, fallback_size.height) catch |e| {
         switch (e) {
             error.OutOfMemory => try err.writeAll("caca: out of memory\n"),

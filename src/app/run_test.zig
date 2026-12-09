@@ -9,12 +9,16 @@ const run = run_mod.run;
 const Writer = std.Io.Writer;
 
 fn expectRun(args: []const []const u8, code: Code, out: []const u8, err: []const u8) !void {
+    return expectRunAs(false, args, code, out, err);
+}
+
+fn expectRunAs(supervise: bool, args: []const []const u8, code: Code, out: []const u8, err: []const u8) !void {
     // A pipe stands in for the terminal: nothing here may need a real one.
     var p: [2]std.posix.fd_t = undefined;
     try std.testing.expectEqual(0, std.c.pipe(&p));
     defer _ = std.c.close(p[0]);
     defer _ = std.c.close(p[1]);
-    const env: run_mod.Env = .{ .gpa = std.testing.allocator, .io = std.testing.io, .dir = std.Io.Dir.cwd(), .in = p[0], .out = p[1] };
+    const env: run_mod.Env = .{ .gpa = std.testing.allocator, .io = std.testing.io, .dir = std.Io.Dir.cwd(), .in = p[0], .out = p[1], .supervise = supervise };
     var out_buf: [1024]u8 = undefined;
     var err_buf: [1024]u8 = undefined;
     var out_w: Writer = .fixed(&out_buf);
@@ -43,4 +47,10 @@ test "files before -- explain how to fix the command" {
 test "editing without a terminal fails and says why" {
     try expectRun(&.{"a.zig"}, .failure, "", "caca: standard input is not a terminal\n");
     try expectRun(&.{}, .failure, "", "caca: standard input is not a terminal\n");
+}
+
+test "editing supervised without a terminal runs unsupervised, and fails as before" {
+    // No terminal, no parent: nothing is forked.
+    try expectRunAs(true, &.{"a.zig"}, .failure, "", "caca: standard input is not a terminal\n");
+    try std.testing.expectEqual(-1, std.c.waitpid(-1, null, std.posix.W.NOHANG));
 }

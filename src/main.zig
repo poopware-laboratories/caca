@@ -41,6 +41,7 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         .dir = std.Io.Dir.cwd(),
         .in = std.posix.STDIN_FILENO,
         .out = std.posix.STDOUT_FILENO,
+        .supervise = true,
     };
     const code = try caca.app.run(env, args, &out.interface, &err.interface);
     try out.interface.flush();

@@ -728,17 +728,28 @@ Safety first, then the biggest daily gains.
           file it was started on (or pointing to any other file's),
           with the shell's code (128 plus the signal); a stop is
           followed
-    - [ ] S: the parent itself: fork before the terminal is touched,
-          the editor in the child, `waitpid` in the parent; after a
-          death by a signal, the terminal's settings and modes put
-          back and `supervise.say` written. Checked on a
-          pseudo-terminal (`tests/terminal_test.zig`): `kill -9` of the
-          child leaves a cooked terminal, the message and exit code 137
-    - [ ] S: job control and signals through the parent: the child
-          stopping (Ctrl-z, `kill -TSTP`) stops the parent, so the shell
-          sees the job stop, and `fg` continues both; SIGTERM, SIGHUP
-          and SIGINT sent to the parent reach the child; resizes reach
-          the child as they do now (same process group)
+    - [x] S: the parent itself (`app/supervising.zig`): forked before
+          the terminal is touched, and only when it is one; `waitpid`
+          in the parent; after a death by a signal, the terminal's
+          settings and modes put back and `supervise.say` written, with
+          exit code 128 plus the signal. It had to take job control
+          with it, or Ctrl-z and `kill <parent>` would have broken: the
+          editor stopping stops the parent (the shell sees the job stop,
+          `fg` continues both), and SIGHUP, SIGINT, SIGQUIT, SIGTERM and
+          SIGTSTP sent to the parent go on to the editor; resizes reach
+          both (one process group). Tested by forking the test process
+          with a child that only exits, dies or stops; checked by hand
+          in tmux: `kill -9` of the child, Ctrl-z and `fg`, `kill -TSTP`
+          and `kill -TERM` of the parent, a resize
+    - [ ] S: the parent killed (`kill -9` of the parent) leaves the
+          editor running, orphaned, beside the shell's prompt: on Linux
+          ask for SIGHUP when the parent dies (`PR_SET_PDEATHSIG`), so
+          the editor writes its recovery files and ends; elsewhere,
+          notice the parent gone (`getppid` changing) at the next wake
+    - [ ] S: the supervised binary on a pseudo-terminal end to end
+          (`tests/terminal_test.zig` runs the editor in a thread, which
+          cannot fork): `kill -9` of the child leaves a cooked terminal,
+          the message and exit code 137
 - **PR: system clipboard through OSC 52 (write only)**
   - [ ] S: yank also copies to the system clipboard
   - [ ] S: a history of the last yanks, to paste an older one
