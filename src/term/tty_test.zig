@@ -115,6 +115,35 @@ test "tty: a hang-up wakes the wait instead of ending the process" {
     // It stays hung up: the terminal is not coming back.
     try expect((try t.wait(0)).hung_up);
     t.restore();
+    // Still caught until the recovery files are written (see the next test).
+    try expect(handles(posix.SIG.HUP));
+    tty.releaseSignals();
+    try expect(!handles(posix.SIG.HUP));
+}
+
+test "tty: a hang-up or end request after restoring cannot end the process before it is released" {
+    // A shell passes the hang-up on to its jobs after the kernel's own,
+    // so one can come while the editor writes the recovery files, which
+    // follow restoring the terminal.
+    const pty: Pty = try .open();
+    defer pty.close();
+    var t: tty.Tty = try .open(pty.slave, pty.slave);
+    t.restore();
+    try posix.raise(.HUP);
+    try posix.raise(.TERM);
+    try expect(handles(posix.SIG.HUP));
+    try expect(handles(posix.SIG.TERM));
+    try expect(ignoresFileSizeLimit());
+    // The next terminal opened starts with no hang-up of its own.
+    var again: tty.Tty = try .open(pty.slave, pty.slave);
+    try expect(!(try again.wait(0)).hung_up);
+    again.restore();
+    tty.releaseSignals();
+    try expect(!handles(posix.SIG.HUP));
+    try expect(!handles(posix.SIG.TERM));
+    try expect(!ignoresFileSizeLimit());
+    // Releasing again changes nothing.
+    tty.releaseSignals();
     try expect(!handles(posix.SIG.HUP));
 }
 
@@ -129,6 +158,8 @@ test "tty: a request to end (SIGTERM) wakes the wait as a hang-up does" {
     try expect(ready.hung_up);
     try expect(ready.woken);
     t.restore();
+    try expect(handles(posix.SIG.TERM));
+    tty.releaseSignals();
     try expect(!handles(posix.SIG.TERM));
 }
 
@@ -246,6 +277,9 @@ test "tty: a write past the file size limit fails instead of ending the process"
     try posix.setrlimit(.FSIZE, limit);
     try std.testing.expectError(error.FileTooBig, written);
     t.restore();
+    // A recovery file past the limit must fail as this did, not end it.
+    try expect(ignoresFileSizeLimit());
+    tty.releaseSignals();
     try expect(!ignoresFileSizeLimit());
 }
 

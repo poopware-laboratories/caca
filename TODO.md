@@ -610,11 +610,27 @@ Safety first, then the biggest daily gains.
   beside it" failed once on macOS in ReleaseSafe, without output, and
   passed when the job was run again (#63). It opens a single buffer, so
   the multiple-buffer changes do not reach it.
-  - [ ] S: find which check fails (an `expect` in ReleaseSafe prints no
+  - [x] S: find which check fails (an `expect` in ReleaseSafe prints no
         trace: make each failure say what it saw), reproduce it by
         hanging up at varied moments, and fix the race in the test or
         in the editor; a lost recovery file would be a data-loss bug
-        and goes ahead of everything else
+        and goes ahead of everything else. The test did not fail on
+        Linux in 450 runs, 150 of them with every core busy, and macOS
+        cannot be run here; its checks now print the file, the
+        recovery file, the editor's message, the exit code and the
+        signals when they fail. Hanging up 200 MB of changes in tmux
+        under bash lost the recovery file 12 times in 12 (left at 0 or
+        2 MiB): the shell passes the hang-up on to its jobs after the
+        kernel's, and `Tty.restore` had already let SIGHUP end the
+        process. The end signals (and SIGXFSZ) now stay caught until
+        `releaseSignals`, after recovery: 0 lost in 10
+  - [ ] S: if the macOS failure comes back, read what the new report
+        says and fix that cause
+  - [ ] S: a recovery file is created under its final name and written
+        in place, so a process killed partway (SIGKILL, the
+        out-of-memory killer) leaves a cut-off `.recovered` that looks
+        whole: write a temporary file and link it to the free name, as
+        saves do, so a recovery file is complete or absent
 - **PR: concurrency and crash safety.** More work moves off the event
   loop and out of the process, without races: one thread owns the
   editing state, and nothing that changes is shared. Today the loop does

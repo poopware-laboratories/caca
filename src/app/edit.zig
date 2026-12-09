@@ -43,6 +43,10 @@ pub fn edit(env: Env, files: []const []const u8, err: *std.Io.Writer) std.Io.Wri
         try err.print("caca: {s}\n", .{describeOpen(e)});
         return .failure;
     };
+    // Last of all, once the recovery files are written: a hang-up that
+    // comes after the terminal is restored must not end the process
+    // halfway through one.
+    defer term.tty.releaseSignals();
     defer tty.restore();
     const size = tty.size() orelse fallback_size;
     session.resize(size.width, size.height);
