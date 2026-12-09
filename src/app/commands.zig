@@ -49,6 +49,9 @@ pub const Command = union(enum) {
     buffer: []const u8,
     /// `:bd`, `:bdelete`, `:bd!`.
     close: struct { force: bool = false },
+    /// `:recover`: replays the journal an earlier session left beside the
+    /// file; `:recover!` deletes it.
+    recover: struct { discard: bool = false },
 };
 
 pub const ParseError = error{
@@ -107,13 +110,14 @@ pub fn parse(line: []const u8) ParseError!Command {
         if (arg != null) return error.TooManyArguments;
         return .{ .goto_line = std.fmt.parseInt(usize, name, 10) catch return error.BadLine };
     }
-    const Name = enum { w, write, @"w!", wq, x, q, quit, @"q!", e, edit, @"e!", wrap, nowrap, bn, bnext, bp, bprevious, b, buffer, bd, bdelete, @"bd!" };
+    const Name = enum { w, write, @"w!", wq, x, q, quit, @"q!", e, edit, @"e!", wrap, nowrap, bn, bnext, bp, bprevious, b, buffer, bd, bdelete, @"bd!", recover, @"recover!" };
     const which = std.meta.stringToEnum(Name, name) orelse return error.UnknownCommand;
     switch (which) {
         .wrap, .nowrap => return if (arg != null) error.TooManyArguments else .{ .wrap = which == .wrap },
         .bn, .bnext, .bp, .bprevious => return if (arg != null) error.TooManyArguments else .{ .cycle = if (which == .bn or which == .bnext) .next else .previous },
         .b, .buffer => return .{ .buffer = arg orelse return error.MissingBuffer },
         .bd, .bdelete, .@"bd!" => return if (arg != null) error.TooManyArguments else .{ .close = .{ .force = which == .@"bd!" } },
+        .recover, .@"recover!" => return if (arg != null) error.TooManyArguments else .{ .recover = .{ .discard = which == .@"recover!" } },
         .w, .write => return .{ .write = .{ .path = arg } },
         .@"w!" => return .{ .write = .{ .path = arg, .force = true } },
         .wq => return .{ .write = .{ .path = arg, .quit = true } },

@@ -22,6 +22,10 @@ pub fn ask(ed: *Editor, r: Request) error{OutOfMemory}!void {
     const path = switch (r) {
         .save => |s| s.path,
         .load => |p| p,
+        .recover => {
+            ed.request = r;
+            return;
+        },
     };
     ed.request_path.clearRetainingCapacity();
     try ed.request_path.appendSlice(ed.gpa, path);
@@ -29,6 +33,7 @@ pub fn ask(ed: *Editor, r: Request) error{OutOfMemory}!void {
     ed.request = switch (r) {
         .save => |s| .{ .save = .{ .path = own, .quit = s.quit, .force = s.force, .lines = ed.doc.buffer.lineCount(), .form = ed.form } },
         .load => .{ .load = own },
+        .recover => unreachable,
     };
     if (r == .save) {
         // The text as it is now is what the shell writes.

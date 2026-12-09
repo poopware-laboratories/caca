@@ -159,3 +159,11 @@ test "commands: every error has a message" {
     }
     try std.testing.expectEqualStrings("unknown command", commands.describe(error.UnknownCommand));
 }
+
+test "commands: recover replays the file's journal, recover! deletes it" {
+    try expectParse("recover", .{ .recover = .{} });
+    try expectParse("recover!", .{ .recover = .{ .discard = true } });
+    try std.testing.expectError(error.TooManyArguments, commands.parse("recover f"));
+    try std.testing.expectError(error.TooManyArguments, commands.parse("recover! f"));
+    try std.testing.expectError(error.UnknownCommand, commands.parse("recov"));
+}

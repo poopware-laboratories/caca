@@ -139,6 +139,10 @@ its roadmap item, and not reported again.
      (`.<file>.journal`, owner-only) must be beside it, holding every
      change since it was read. After `:w` it must be gone until
      the next change, and after `:q`, `:q!` or `:bd!` gone for good.
+   - Open that file again: the journal must be said; `:recover` must
+     give the text as it was at the last change, `u` the file's, and
+     `:w` write it. Edit the file elsewhere first: `:recover` must be
+     refused and the journal left; `:recover!` must delete it.
    - Suspend in the middle of a prompt and in insert mode, with `Ctrl-z`
      and with `kill -TSTP <pid>` from another shell: the shell's prompt
      must appear clean, and `fg` must return to the same mode, redrawn and

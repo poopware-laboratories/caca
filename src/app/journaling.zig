@@ -5,11 +5,15 @@
 //! the buffer is closed or the editor quits; kept, closed, when the
 //! session ends any other way, for a later start to find. A journal
 //! that cannot be written is said once and editing goes on, unjournaled
-//! until the next save. Shell code: it writes files.
+//! until the next save. A journal an earlier session left is said when
+//! its file is opened and never touched unasked: `:recover` replays it
+//! into the buffer, `:recover!` deletes it (`recover`); until then the
+//! buffer has none of its own. Shell code: it writes files.
 
 const std = @import("std");
 const fs = @import("../fs.zig");
 const header = @import("../journal.zig").header;
+const replay = @import("../journal.zig").replay;
 const Document = @import("../edit.zig").Document;
 const Editor = @import("editor.zig").Editor;
 const Message = @import("editor.zig").Message;
@@ -33,6 +37,9 @@ const Entry = struct {
     saving: ?header.Base = null,
     /// Journaling failed, and was said: nothing is written until a save.
     stopped: bool = false,
+    /// A journal an earlier session left is beside the file: this one
+    /// keeps none until it is replayed or deleted.
+    left: bool = false,
     seen: bool = false,
 
     fn removeFile(self: *Entry, io: Io, dir: Dir) void {
@@ -96,6 +103,12 @@ pub const Journals = struct {
             // from now on starts from its text.
             e.removeFile(io, dir);
             e.* = .{ .path = e.path, .base = .of(doc.text()), .seen = true };
+            if (leftBeside(io, dir, path)) {
+                e.left = true;
+                e.stopped = true;
+                var buf: [Dir.max_path_bytes]u8 = undefined;
+                ed.message.set(true, "\"{f}\" is left from an earlier session: :recover replays it, :recover! deletes it", .{Message.path(journalPath(&buf, path))});
+            }
             doc.keepApplied();
             doc.applied.?.clear(doc.gpa);
             doc.applied.?.lost = false;
@@ -165,7 +178,7 @@ pub const Journals = struct {
         if (ok) {
             e.removeFile(io, dir);
             e.base = saved;
-            e.stopped = false;
+            e.stopped = e.left;
             e.appended = 0;
         } else if (doc.applied) |*a| {
             // Already in the journal, unless it stopped.
@@ -174,4 +187,97 @@ pub const Journals = struct {
         }
         self.write(io, dir, e, doc, ed);
     }
+
+    /// `:recover` on the current buffer: replays the journal left beside
+    /// its file as one change, or deletes it unread (`discard`). One
+    /// written against other contents, or not a journal at all, is said
+    /// and left as it is. Once replayed or deleted, the buffer keeps a
+    /// journal of its own again, from the file's text.
+    pub fn recover(self: *Journals, gpa: std.mem.Allocator, io: Io, dir: Dir, ed: *Editor, discard: bool) void {
+        const path = ed.path orelse return;
+        const e = self.find(path) orelse return;
+        if (!e.left) return ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+        var buf: [Dir.max_path_bytes]u8 = undefined;
+        const where = journalPath(&buf, path);
+        if (discard) {
+            if (!deleteLeft(io, dir, ed, where)) return;
+            restart(e, &ed.doc);
+            return ed.message.set(false, "\"{f}\" deleted", .{Message.path(where)});
+        }
+        const bytes = fs.journal.read(io, gpa, dir, path, fs.journal.max_journal) catch |err| {
+            return ed.message.set(true, "cannot read \"{f}\": {s}", .{ Message.path(where), fs.describe(err) });
+        } orelse {
+            restart(e, &ed.doc);
+            return ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+        };
+        defer gpa.free(bytes);
+        const outcome = replay.replay(gpa, bytes, ed.doc.text(), fs.max_file) catch return ed.outOfMemory();
+        const r = switch (outcome) {
+            .not_journal, .other_version, .torn => return ed.message.set(true, "\"{f}\" is not a journal this caca can read; it is left as it is", .{Message.path(where)}),
+            .other_text => return ed.message.set(true, "\"{f}\" was written against other contents than \"{f}\" has; it is left as it is", .{ Message.path(where), Message.path(path) }),
+            .replayed => |r| r,
+        };
+        defer gpa.free(r.text);
+        if (r.sets == 0) {
+            if (!deleteLeft(io, dir, ed, where)) return;
+            restart(e, &ed.doc);
+            return ed.message.set(false, "\"{f}\" held no changes; deleted", .{Message.path(where)});
+        }
+        const base: header.Base = .of(ed.doc.text());
+        replaceText(&ed.doc, r.text) catch return ed.outOfMemory();
+        if (!deleteLeft(io, dir, ed, where)) return;
+        // The replay is the first change of the journal kept from now on.
+        e.left = false;
+        e.stopped = false;
+        e.base = base;
+        e.appended = 0;
+        self.write(io, dir, e, &ed.doc, ed);
+        const damaged: []const u8 = if (r.rest) "; the rest of it was damaged" else "";
+        ed.message.set(!e.stopped and r.rest, "replayed {d} change{s} from \"{f}\"; :w writes them{s}", .{ r.sets, if (r.sets == 1) "" else "s", Message.path(where), damaged });
+    }
+
+    /// The buffer keeps a journal of its own again, from its text now.
+    fn restart(e: *Entry, doc: *Document) void {
+        e.left = false;
+        e.stopped = false;
+        e.base = .of(doc.text());
+        e.appended = 0;
+        if (doc.applied) |*a| {
+            a.clear(doc.gpa);
+            a.lost = false;
+        }
+    }
 };
+
+fn journalPath(buf: *[Dir.max_path_bytes]u8, path: []const u8) []const u8 {
+    // A path too long for its journal's name has none left beside it.
+    return fs.journal.pathOf(buf, path) catch path;
+}
+
+fn leftBeside(io: Io, dir: Dir, path: []const u8) bool {
+    var buf: [Dir.max_path_bytes]u8 = undefined;
+    const where = fs.journal.pathOf(&buf, path) catch return false;
+    dir.access(io, where, .{}) catch return false;
+    return true;
+}
+
+/// Deletes the journal an earlier session left, or says why not.
+fn deleteLeft(io: Io, dir: Dir, ed: *Editor, where: []const u8) bool {
+    dir.deleteFile(io, where) catch |err| {
+        ed.message.set(true, "cannot delete \"{f}\": {s}", .{ Message.path(where), fs.describe(err) });
+        return false;
+    };
+    return true;
+}
+
+/// Replaces `doc`'s text with `new` as one change: the bytes between
+/// what they start and end with alike.
+fn replaceText(doc: *Document, new: []const u8) !void {
+    const old = doc.text();
+    const short = @min(old.len, new.len);
+    const head = std.mem.indexOfDiff(u8, old[0..short], new[0..short]) orelse short;
+    var tail: usize = 0;
+    while (tail < short - head and old[old.len - 1 - tail] == new[new.len - 1 - tail]) tail += 1;
+    const change: @import("../buffer.zig").Change = .{ .start = head, .end = old.len - tail, .text = new[head .. new.len - tail] };
+    try doc.edit(&.{change}, &.{.at(@min(head, new.len - 1))}, 0);
+}

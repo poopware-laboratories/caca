@@ -699,11 +699,15 @@ Safety first, then the biggest daily gains.
           text (bounds, order, the final newline, a size limit), what
           came before kept; and read back from beside its document
           (`fs.journal.read`, bounded by `max_journal`)
-    - [ ] S: opening a file that has a journal says so; `:recover`
+    - [x] S: opening a file that has a journal says so; `:recover`
           replays it into the buffer as one change that undoes, and
           `:recover!` deletes it unread; one written against other
           contents than those on disk is refused and said, never
-          trusted blindly, and left where it is
+          trusted blindly, and left where it is; until then the buffer
+          keeps no journal of its own, and a save or quit leaves it
+    - [ ] S: `:recover` reads and replays on the event loop: a journal
+          near `max_journal` (1 GiB) freezes typing while it is read;
+          read it off the loop as `:e` reads a file
   - [ ] M: a supervisor: caca starts as a small parent holding the
         terminal's settings and runs the editor as its child; when the
         child dies by a signal its panic handler cannot catch, the
