@@ -110,3 +110,30 @@ test "loading: out of memory, starting or reading, leaks nothing" {
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "abc\n" });
     try std.testing.checkAllAllocationFailures(gpa, startAndFinish, .{tmp.dir});
 }
+
+test "loading: a load cancelled before it ran reads nothing, and still finishes" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "abc\n" });
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null, worker.later);
+    job.cancel();
+    try expect(!job.isFinished());
+    job.wait();
+    defer job.destroy();
+    try expect(job.isFinished());
+    try std.testing.expectError(error.Stopped, job.take());
+}
+
+test "loading: cancelling a load that is over keeps what it read" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "abc\n" });
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null, worker.later);
+    job.runNow();
+    job.cancel();
+    job.wait();
+    defer job.destroy();
+    const contents = (try job.take()).?;
+    defer gpa.free(contents);
+    try expectEqualStrings("abc\n", contents);
+}
