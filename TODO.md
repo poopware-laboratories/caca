@@ -574,7 +574,11 @@ Safety first, then the biggest daily gains.
   - [ ] S: keypress rows checked where every key takes the same time
         (Kakoune 50.6 ms, flow 302 ms on 2026-11-15): find with
         `--trace` what each draws after the key, and time the frame
-        that answers it rather than the redraws after, or say why not
+        that answers it rather than the redraws after, or say why not.
+        Not reproduced with Kakoune 2022.10.31 (Ubuntu's package,
+        2026-12-09): it answers a key in 0.65 ms (p90 0.81) with one
+        frame per key, so the pattern came with a later release; check
+        it with Kakoune 2026.05.21 and flow's development build
 - **PR: multiple buffers.** Splits build on this.
   - [x] M: a list of documents with a current index, each keeping its
         own path, selections, history and save state (no new keys yet):
