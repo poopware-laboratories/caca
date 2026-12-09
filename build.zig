@@ -73,13 +73,19 @@ pub fn build(b: *std.Build) void {
     b.step("fmt", "Format the sources").dependOn(&b.addFmt(.{ .paths = fmt_paths }).step);
     b.step("fmt-check", "Fail if any source is not formatted").dependOn(&b.addFmt(.{ .paths = fmt_paths, .check = true }).step);
 
-    // Integration tests in tests/ drive whole sessions through the module.
+    // Integration tests in tests/ drive whole sessions through the module,
+    // and run the binary itself where it must be a process of its own.
+    const binary = b.addOptions();
+    binary.addOptionPath("caca", exe.getEmittedBin());
     const integration = b.createModule(.{
         .root_source_file = b.path("tests/root.zig"),
         .target = target,
         .optimize = optimize,
         .sanitize_thread = sanitize_thread,
-        .imports = &.{.{ .name = "caca", .module = mod }},
+        .imports = &.{
+            .{ .name = "caca", .module = mod },
+            .{ .name = "binary", .module = binary.createModule() },
+        },
     });
 
     const test_step = b.step("test", "Run all tests");

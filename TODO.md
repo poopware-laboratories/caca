@@ -749,7 +749,7 @@ Safety first, then the biggest daily gains.
           `PR_SET_PDEATHSIG` (FreeBSD's `procctl(PROC_PDEATHSIG_CTL)`
           is the same request; macOS needs the parent gone noticed,
           `getppid` changing, at the editor's next wake)
-    - [ ] S: the supervised binary on a pseudo-terminal end to end
+    - [x] S: the supervised binary on a pseudo-terminal end to end
           (`tests/terminal_test.zig` runs the editor in a thread, which
           cannot fork): `kill -9` of the child leaves a cooked terminal,
           the message and exit code 137
