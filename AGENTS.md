@@ -77,7 +77,7 @@ the tests).
 - **CI** (`.github/workflows/ci.yml`, all with the pinned Zig) runs
   `fmt-check`; `lint` (actionlint on the workflows, shellcheck and the
   gate's tests on the scripts); the tests in Debug and ReleaseSafe on Ubuntu, macOS (Apple
-  Silicon), Alpine (musl, whose binary must be static) and
+  Silicon; run but not required, see below), Alpine (musl, whose binary must be static) and
   `aarch64-linux-musl` under qemu, with ReleaseSafe again at
   `-Dmimalloc-secure=off`; a ReleaseSafe build of every supported target, with
   `zig build compare-build` (the comparison driver, compiled but not run);
@@ -87,13 +87,17 @@ the tests).
   15 minutes (30 under the sanitizer) and each test job at 45. On a pull request the
   `ratio` job counts the 3:1 rule over its diff. The `ci` job starts with
   them, waits for every one (`.github/scripts/gate.sh`) and passes only
-  when each passed or was skipped by its own condition, and `title.yml` checks that a pull
+  when each passed or was skipped by its own condition, except those
+  it lists in `OPTIONAL_JOBS`, and `title.yml` checks that a pull
   request's title is a Conventional Commit; `main` requires both, takes
   only squash merges and no direct or force pushes, so a pull request
   set to auto-merge merges once they pass. All must pass; run
   them before pushing (`-Dtarget=x86_64-linux-musl` for musl,
   `-Dtarget=aarch64-linux-musl -fqemu` with `qemu-user` for aarch64). The
-  `zig-latest` job tries the newest stable Zig without blocking.
+  `zig-latest` job tries the newest stable Zig without blocking, and
+  the two macOS test jobs run without blocking either: their hosted
+  runners went unavailable for whole runs, so macOS failures are worked
+  through on `main` (see `TODO.md`) until they are required again.
 - **Platform-gated code** (`switch (builtin.target.os.tag)` and other
   `@import("builtin")` checks) is only analyzed for the target you build. Zig compiles lazily:
   a function nobody calls is never type-checked. Check other targets with

@@ -195,7 +195,8 @@ Done on 2026-10-22.
 - [x] CI on Ubuntu (glibc) and Alpine (musl, static), release artifacts
       for every target, and an early-warning job on the newest stable Zig
 - [x] CI tests passing on macOS (Apple Silicon), each test with a
-      3-minute timeout so one that hangs is named
+      3-minute timeout so one that hangs is named (not required since
+      2026-12-09; see the flaky-test PR below)
 - [x] CI tests for aarch64 under qemu on Linux, to catch aarch64-only
       bugs without waiting for a macOS runner
 - [x] mimalloc as the release allocator, SafeAllocator in Debug
@@ -626,6 +627,11 @@ Safety first, then the biggest daily gains.
         `releaseSignals`, after recovery: 0 lost in 10
   - [ ] S: if the macOS failure comes back, read what the new report
         says and fix that cause
+  - [ ] S: make the macOS test jobs required again. Since 2026-12-09
+        they run without blocking (`OPTIONAL_JOBS` in `ci.yml`), after
+        hosted macOS runners went unavailable for whole runs (no runner
+        acquired in 15 minutes, twice on #84). Once they pass on `main`
+        again, fix what fails and take them out of `OPTIONAL_JOBS`
   - [x] S: a recovery file is created under its final name and written
         in place, so a process killed partway (SIGKILL, the
         out-of-memory killer) leaves a cut-off `.recovered` that looks

@@ -8,14 +8,16 @@
 # renamed later is waited for without changing this script.
 #
 # Not waited for: the gate itself (GATE_NAME, default `ci`) and the jobs in
-# OPTIONAL_JOBS (default `zig-latest`), which may fail. Needs GH_TOKEN with
-# `actions: read`, GITHUB_REPOSITORY and GITHUB_RUN_ID; writes a table of
-# the results to GITHUB_STEP_SUMMARY when set.
+# OPTIONAL_JOBS (default `zig-latest`), which may fail: one name per line,
+# matched whole, so a matrix job is listed as `test (macos-latest, debug)`.
+# Needs GH_TOKEN with `actions: read`, GITHUB_REPOSITORY and GITHUB_RUN_ID;
+# writes a table of the results to GITHUB_STEP_SUMMARY when set.
 set -eu
 
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_ID:?}"
 self=${GATE_NAME:-ci}
-optional=" ${OPTIONAL_JOBS:-zig-latest} "
+OPTIONAL_JOBS=${OPTIONAL_JOBS:-zig-latest}
+export OPTIONAL_JOBS
 interval=${POLL_SECONDS:-15}
 # The jobs a run of this workflow starts with; a listing without them is
 # one taken before the run was set up, and is read again.
@@ -27,8 +29,9 @@ others() {
 	gh api --paginate \
 		"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
 		--jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv' |
-		awk -F '\t' -v self="$self" -v opt="$optional" \
-			'$1 != self && index(opt, " " $1 " ") == 0'
+		awk -F '\t' -v self="$self" '
+			BEGIN { n = split(ENVIRON["OPTIONAL_JOBS"], l, "\n"); for (i = 1; i <= n; i++) opt[l[i]] }
+			$1 != self && !($1 in opt)'
 }
 
 while :; do
