@@ -1,7 +1,9 @@
 //! One editor run on its own pseudo-terminal for `zig build compare`:
 //! the process started on the terminal side, its queries answered, the
 //! frames that answer a launch or a key timed, and its peak memory once it
-//! is stopped. POSIX only.
+//! is stopped: on Linux the sum of the peaks of the editor and every
+//! process under it, read from `/proc` while it runs; elsewhere the
+//! editor's own. POSIX only.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -49,6 +51,8 @@ pub const Run = struct {
     status: ?c_int = null,
     rusage: c.rusage = undefined,
     trace: bool,
+    /// The peaks of the editor and the processes under it (Linux).
+    peaks: compare.memory.Peaks = .{},
 
     /// Starts `path` with `args`, then `file`, in `dir` with the
     /// environment `env`.
@@ -146,6 +150,7 @@ pub const Run = struct {
                     var fds = [_]c.pollfd{.{ .fd = self.master, .events = c.POLL.IN, .revents = 0 }};
                     const timeout: c_int = @intCast(@min(@divCeil(ns, ms), 1000));
                     if (c.poll(&fds, 1, timeout) <= 0) continue;
+                    self.sample();
                     const bytes = try self.read() orelse return self.ended();
                     const t = now(self.io);
                     if (self.trace) std.debug.print("  {d:>10.1} ms {d:>6} bytes\n", .{ @as(f64, @floatFromInt(t -| since)) / ms, bytes.len });
@@ -172,15 +177,55 @@ pub const Run = struct {
         if (c.wait4(self.pid, &st, options, &self.rusage) == self.pid) self.status = st;
     }
 
-    /// Ends the editor; its peak resident memory in bytes.
+    /// Notes the peaks of the editor and every process under it.
+    fn sample(self: *Run) void {
+        if (builtin.target.os.tag != .linux or self.status != null) return;
+        self.peaks.sample(self.pid, Proc{ .io = self.io });
+    }
+
+    /// Ends the editor; the peak resident memory of it and the processes
+    /// it started, in bytes.
     pub fn stop(self: *Run) u64 {
+        self.sample();
         if (self.status == null) {
             _ = c.kill(self.pid, .KILL);
             self.reap(0);
         }
         _ = c.close(self.master);
         const rss: u64 = @intCast(self.rusage.maxrss);
-        // Kilobytes, but bytes on macOS.
-        return if (builtin.target.os.tag.isDarwin()) rss else rss * 1024;
+        // Kilobytes, but bytes on macOS, which has no `/proc`.
+        if (builtin.target.os.tag.isDarwin()) return rss;
+        self.peaks.note(self.pid, rss * 1024);
+        return self.peaks.total();
+    }
+};
+
+/// `/proc` as `compare.memory.Peaks.sample` reads it (Linux, proc(5)).
+const Proc = struct {
+    io: std.Io,
+
+    pub fn status(self: Proc, pid: i32, buf: []u8) ?[]const u8 {
+        var path: [64]u8 = undefined;
+        const name = std.fmt.bufPrint(&path, "/proc/{d}/status", .{pid}) catch return null;
+        return std.Io.Dir.cwd().readFile(self.io, name, buf) catch null;
+    }
+
+    /// The children of every thread of `pid`, each thread's in
+    /// `/proc/<pid>/task/<tid>/children`; as many as fit in `buf`.
+    pub fn children(self: Proc, pid: i32, buf: []u8) []const u8 {
+        var path: [64]u8 = undefined;
+        const name = std.fmt.bufPrint(&path, "/proc/{d}/task", .{pid}) catch return "";
+        var dir = std.Io.Dir.cwd().openDir(self.io, name, .{ .iterate = true }) catch return "";
+        defer dir.close(self.io);
+        var len: usize = 0;
+        var it = dir.iterate();
+        while (it.next(self.io) catch null) |entry| {
+            var sub: [64]u8 = undefined;
+            const file = std.fmt.bufPrint(&sub, "{s}/children", .{entry.name}) catch continue;
+            // Each list ends in a space, so lists joined stay separated.
+            const got = dir.readFile(self.io, file, buf[len..]) catch continue;
+            len += got.len;
+        }
+        return buf[0..len];
     }
 };

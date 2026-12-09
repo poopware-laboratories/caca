@@ -57,8 +57,8 @@ built in.
 - **Ships with safety checks on.** Only Helix is also built with bounds
   checks; Kakoune, Neovim and Vim are C and C++, and flow ships
   ReleaseFast.
-- **The least memory in every row measured** (Neovim's undercounted
-  rows aside): 3.4 MiB at startup to Kakoune's 6.7, 117 MiB on 100 MiB
+- **The least memory in every row measured** (Neovim's with its child
+  process counted, see * under "Measured"): 3.4 MiB at startup to Kakoune's 6.7, 117 MiB on 100 MiB
   to Helix's and Vim's 135, 14.2 MiB with 10,000 selections to
   Kakoune's 16.6 (the notes under "Measured").
 - **Starts and opens small files fastest:** a first frame in under 1 ms,
@@ -121,8 +121,12 @@ screen has been quiet for 60 ms:
 | memory, 10,000 selections | 55.8 MiB | 16.6 MiB | 27.1 MiB | not supported | not supported | 197.8 MiB |
 
 \* Neovim's text lives in a child process its terminal interface starts,
-which the driver does not count yet; its memory rows are too low until
-it does (an item below).
+which the driver did not count when this table was made, so these rows
+are too low. It counts every process under an editor now: Neovim 0.9.5
+(the version Ubuntu packages, on the slower host, 2026-12-09) measured
+19.5 MiB at startup, 20.6 MiB on 1 MiB, 135.3 MiB on 100 MiB, 1204.3
+MiB on 1 GiB and 49.3 MiB on a 10 MiB line. The next pass replaces
+these rows.
 † Every one of the 200 keys takes the same time: the editor seems to
 draw again after the key, and the 60 ms wait for a quiet screen counts
 it. Not counted as lost or won until checked (an item below).
@@ -171,7 +175,7 @@ memory pieces of Phase 2 then took the rest (same host, 2026-12-09):
 | memory, 10,000 selections | 23.5 MiB | 14.2 MiB |
 
 so caca now uses the least memory of the six in every row measured,
-Neovim's undercounted rows (*) aside.
+Neovim's counted again with its child process (*).
 
 The first measurement, against flow alone (0.7.2's release binary,
 2026-10-23), is kept in the history of this file.
@@ -560,14 +564,21 @@ Safety first, then the biggest daily gains.
         with a column per editor, and `README.md`, `AGENTS.md`,
         `docs/field-validation.md` and the `field-validation` skill
         reworded to compare with all of them rather than with flow
-  - [ ] S: memory counts every process an editor runs: Neovim's
+  - [x] S: memory counts every process an editor runs: Neovim's
         terminal interface keeps its text in a child process, so the
-        first run measured 9.4 MiB for it with 1 GiB open (sum the
-        peak of each descendant, and test the sum on a scripted tree)
+        first run measured 9.4 MiB for it with 1 GiB open. On Linux the
+        driver now samples `/proc` while the editor runs and sums each
+        descendant's peak (`compare/memory.zig`, tested on scripted
+        trees): Neovim 0.9.5 measures 1204 MiB with 1 GiB open; macOS
+        still counts the editor alone
   - [ ] S: keypress rows checked where every key takes the same time
         (Kakoune 50.6 ms, flow 302 ms on 2026-11-15): find with
         `--trace` what each draws after the key, and time the frame
-        that answers it rather than the redraws after, or say why not
+        that answers it rather than the redraws after, or say why not.
+        Not reproduced with Kakoune 2022.10.31 (Ubuntu's package,
+        2026-12-09): it answers a key in 0.65 ms (p90 0.81) with one
+        frame per key, so the pattern came with a later release; check
+        it with Kakoune 2026.05.21 and flow's development build
 - **PR: multiple buffers.** Splits build on this.
   - [x] M: a list of documents with a current index, each keeping its
         own path, selections, history and save state (no new keys yet):
@@ -675,7 +686,7 @@ Safety first, then the biggest daily gains.
   - [ ] M: `/`, `?`, `s`, `S` and `Alt-k` run on their own thread
   - [ ] S: `Esc` cancels them; raise the step bound
 - **PR: memory.** Done: caca uses the least memory in every row of
-  "Measured" (Neovim's undercounted rows aside).
+  "Measured" (Neovim's with its child process counted).
   - [x] S: startup: 11.2 MiB went mostly to mimalloc's reservations;
         mimalloc v3.7.2 starts in 3.2 MiB, under Kakoune's 6.7, and holds
         1 MiB in 5.0 and a 10 MiB line in 23.3 (the note under

@@ -3,8 +3,9 @@
 //! `compare/editors.zig` (the editors known and the list choosing them),
 //! `compare/replies.zig` (the answers a terminal gives to the queries an
 //! editor sends), `compare/wait.zig` (when the frame answering a key or a
-//! launch has come), `compare/files.zig` (the files the editors open) and
-//! `compare/report.zig` (the table of results).
+//! launch has come), `compare/files.zig` (the files the editors open),
+//! `compare/memory.zig` (the peak memory of an editor and the processes
+//! it starts) and `compare/report.zig` (the table of results).
 
 pub const editors = @import("compare/editors.zig");
 pub const replies = @import("compare/replies.zig");
@@ -12,6 +13,7 @@ pub const replies = @import("compare/replies.zig");
 pub const wait = @import("compare/wait.zig");
 pub const report = @import("compare/report.zig");
 pub const files = @import("compare/files.zig");
+pub const memory = @import("compare/memory.zig");
 
 pub const Replies = replies.Replies;
 pub const Wait = wait.Wait;
@@ -27,4 +29,6 @@ test {
     _ = @import("compare/files_test.zig");
     _ = editors;
     _ = @import("compare/editors_test.zig");
+    _ = memory;
+    _ = @import("compare/memory_test.zig");
 }

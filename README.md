@@ -97,8 +97,8 @@ pseudo-terminal, each editor without user configuration; medians):
 | Typing at 10,000 cursors | 1.6 ms | 1.7 ms | 10.5 ms | no | no | 579 ms |
 
 Since that table, caca also uses the least memory in every row
-measured (Neovim's aside: its text lives in a child process the
-measurement does not count yet): 3.4 MiB at startup (Kakoune: 6.7), 4.5 MiB on 1 MiB (9.0),
+measured, Neovim's counted again with the child process that holds its
+text: 3.4 MiB at startup (Kakoune: 6.7), 4.5 MiB on 1 MiB (9.0),
 117 MiB on 100 MiB (Helix and Vim: 135), 13.4 MiB on a 10 MiB line
 (26.6) and 14.2 MiB with 10,000 selections (16.6). Vim answers a key
 faster; and caca refuses files larger than 256 MiB, which all five
