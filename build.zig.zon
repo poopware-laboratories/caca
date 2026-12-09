@@ -7,8 +7,8 @@
     .dependencies = .{
         // The release allocator: the one deliberate dependency (AGENTS.md).
         .mimalloc = .{
-            .url = "https://github.com/microsoft/mimalloc/archive/refs/tags/v3.5.3.tar.gz",
-            .hash = "N-V-__8AAJ2kWgAyMSn9Yf-t-pUPi1ZkFkG6UUOmXod6BvPG",
+            .url = "https://github.com/microsoft/mimalloc/archive/refs/tags/v3.7.2.tar.gz",
+            .hash = "N-V-__8AAJDMhQC0zy9BbBGF2LgjjeuFBQz_SKGqLUGqJ2TT",
         },
     },
     .paths = .{

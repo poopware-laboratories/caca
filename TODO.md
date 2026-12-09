@@ -57,6 +57,8 @@ built in.
 - **Ships with safety checks on.** Only Helix is also built with bounds
   checks; Kakoune, Neovim and Vim are C and C++, and flow ships
   ReleaseFast.
+- **Starts in the least memory:** 3.2 MiB, to Kakoune's 6.7 (the
+  mimalloc v3.7.2 note under "Measured").
 - **Starts and opens small files fastest:** a first frame in under 1 ms,
   a 1 MiB file in 2.2 ms, a 10 MiB line in 10 ms ("Measured").
 - **Runs on any terminal as it is,** as Kakoune, Helix, Neovim and Vim do;
@@ -75,7 +77,7 @@ built in.
 | Key hints and a command palette | Kakoune and Helix (hints), flow (both) | Phase 2: key hints; Phase 4: command palette |
 | System clipboard, clipboard history | Helix, Neovim, Vim, flow (history) | Phase 2: system clipboard |
 | Files past 256 MiB | all five ("Measured") | Phase 2: large files |
-| Less memory (startup, files, selections) | Kakoune at startup, on 1 MiB, a 10 MiB line and 10,000 selections; Helix and Vim on 100 MiB ("Measured") | Phase 2: memory |
+| Less memory (selections, large files) | Kakoune with 10,000 selections; Helix and Vim on 100 MiB ("Measured") | Phase 2: memory |
 | A key answered faster, 100 MiB opened faster | Vim (keys), Helix (100 MiB) ("Measured") | Phase 2: speed |
 | Smart-case search | Helix, Neovim, Vim, flow | Phase 2: smart-case search |
 | Paragraph reflow | Helix, Neovim, Vim, flow | Phase 2: reflow |
@@ -134,13 +136,32 @@ aim is a table with no row caca loses to any of them. caca is
 fastest to start, to open small files and long lines, and with 10,000
 selections. It is behind in these rows, each an item below:
 
-- memory against Kakoune at startup, on small files, a long line and
-  10,000 selections, and on 100 MiB against Helix and Vim
-  (Phase 2: memory);
+- memory against Kakoune with 10,000 selections, and on 100 MiB against
+  Helix and Vim (Phase 2: memory);
 - a key answered in 0.62 ms to Vim's 0.40, and 100 MiB opened in 108 ms
   to Helix's 105 (Phase 2: speed);
 - files past `max_file` (256 MiB), which all five open (Phase 2: large
   files).
+
+Since this table, mimalloc v3.7.2 (it was v3.5.3) cut caca's memory,
+measured with `zig build compare` alone, alternating the two builds four
+times on another, slower x86_64 Linux host (2026-12-09; memory is the
+same on every run, times are medians of the four runs):
+
+| | v3.5.3 | v3.7.2 |
+|---|---:|---:|
+| memory at startup | 11.0 MiB | 3.2 MiB |
+| memory, 1 MiB | 17.7 MiB | 5.0 MiB |
+| memory, 100 MiB | 231.7 MiB | 218.9 MiB |
+| memory, 10 MiB line | 27.7 MiB | 23.3 MiB |
+| memory, 10,000 selections | 55.4 MiB | 23.5 MiB |
+| startup to first frame | 3.72 ms | 1.93 ms |
+| keypress to frame | 0.68 ms | 0.74 ms |
+| make 10,000 selections | 5.21 ms | 3.21 ms |
+| type at 10,000 selections: first key | 2.24 ms | 2.84 ms |
+
+That puts caca under Kakoune at startup, on 1 MiB and on a 10 MiB line;
+the keypress and first-key rows got slower, each an item below.
 
 The first measurement, against flow alone (0.7.2's release binary,
 2026-10-23), is kept in the history of this file.
@@ -643,18 +664,24 @@ Safety first, then the biggest daily gains.
   misses all 100 MB in 129 ms.
   - [ ] M: `/`, `?`, `s`, `S` and `Alt-k` run on their own thread
   - [ ] S: `Esc` cancels them; raise the step bound
-- **PR: memory.** Kakoune uses less memory at startup, on 1 MiB, on a 10 MiB
-  line and with 10,000 selections; Helix and Vim on 100 MiB ("Measured").
-  - [ ] S: startup: find where the 11.2 MiB goes (mimalloc's
-        reservations, the two screens, the line index; Kakoune starts in
-        6.7) and cut what is not needed, measured with `zig build compare`
-  - [ ] S: selections: 10,000 take 55.8 MiB to Kakoune's 16.6 and
-        Helix's 27.1; find what each selection costs and cut it
-  - [ ] S: files: 100 MiB held in 232 MiB, to Helix's and Vim's 135 (no
+- **PR: memory.** Kakoune uses less memory with 10,000 selections; Helix
+  and Vim on 100 MiB ("Measured").
+  - [x] S: startup: 11.2 MiB went mostly to mimalloc's reservations;
+        mimalloc v3.7.2 starts in 3.2 MiB, under Kakoune's 6.7, and holds
+        1 MiB in 5.0 and a 10 MiB line in 23.3 (the note under
+        "Measured")
+  - [ ] S: selections: 10,000 take 23.5 MiB to Kakoune's 16.6 (55.8
+        before mimalloc v3.7.2); find what each selection costs and cut it
+  - [ ] S: files: 100 MiB held in 219 MiB, to Helix's and Vim's 135 (no
         second copy of the text, a smaller line index)
 - **PR: speed.** The rows of "Measured" another editor wins on time.
   - [ ] S: a key answered in 0.62 ms to Vim's 0.40: profile one Down on
         the 1 MiB file and cut what a frame does that it need not
+        (mimalloc v3.7.2 made it 0.06 ms slower, 0.68 to 0.74 on the
+        slower host: look at its purges first)
+  - [ ] S: the first key typed at 10,000 selections went from 2.24 ms to
+        2.84 with mimalloc v3.7.2 (the next ten did not): find what that
+        first edit allocates and why it costs more now
   - [ ] S: 100 MiB opened in 108 ms to Helix's 105: profile the load
         (reading, the line index, the first frame)
 - **PR: grapheme clusters per UAX #29** (emoji ZWJ sequences, regional

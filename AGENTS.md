@@ -223,7 +223,7 @@ Zig makes every allocation explicit; keep it that way.
   [mimalloc](https://github.com/microsoft/mimalloc) in ReleaseSafe,
   ReleaseFast and ReleaseSmall.
 - **mimalloc is the release allocator:** Microsoft's C library (MIT),
-  v3.5.3, pinned in `build.zig.zon` and compiled by `build.zig` from its
+  v3.7.2, pinned in `build.zig.zon` and compiled by `build.zig` from its
   single-file `src/static.c` (no CMake). `src/alloc/mimalloc.zig` wraps it
   as a `std.mem.Allocator` and is the only file that calls `mi_*`
   (declared as `extern fn`); its comments say how each call maps, and its
