@@ -124,14 +124,18 @@ test "recovery: the last name is still tried" {
     try std.testing.expectEqualStrings("f.recovered.99", try recovery.write(io, tmp.dir, "f", "x\n", &buf));
 }
 
-test "recovery: when every name is taken it gives up" {
+test "recovery: when every name is taken the text stays under its temporary name" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var buf: [recovery.max_name]u8 = undefined;
     for (0..recovery.max_tries) |i| {
         try tmp.dir.writeFile(io, .{ .sub_path = try recovery.name(&buf, "f", i), .data = "" });
     }
-    try std.testing.expectError(error.NoFreeName, recovery.write(io, tmp.dir, "f", "x\n", &buf));
+    const where = try recovery.write(io, tmp.dir, "f", "x\n", &buf);
+    try expect(std.mem.startsWith(u8, where, ".f.recovered."));
+    try expect(std.mem.endsWith(u8, where, ".tmp"));
+    var text: [16]u8 = undefined;
+    try expectEqualStrings("x\n", try tmp.dir.readFile(io, where, &text));
 }
 
 test "recovery: a directory it cannot write in is an error" {
@@ -142,7 +146,6 @@ test "recovery: a directory it cannot write in is an error" {
 }
 
 test "recovery: why it failed reads as words" {
-    try std.testing.expectEqualStrings("every recovery file name is taken", recovery.describe(error.NoFreeName));
     try std.testing.expectEqualStrings("the name is too long", recovery.describe(error.NameTooLong));
     try std.testing.expectEqualStrings("no space left on the device", recovery.describe(error.NoSpaceLeft));
 }

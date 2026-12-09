@@ -303,10 +303,17 @@ test "file: a saved file loads back byte for byte" {
     try std.testing.expectEqualSlices(u8, &bytes, got);
 }
 
-test "file: create writes a new file readable by its owner only" {
+/// Writes `bytes` whole and gives the file the name `path`.
+fn create(dir: std.Io.Dir, path: []const u8, bytes: []const u8) !void {
+    var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const unnamed: file.Unnamed = try .write(io, dir, path, bytes, &buf);
+    try unnamed.name(io, dir, path);
+}
+
+test "file: an unnamed file, once named, is readable by its owner only" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try file.create(io, tmp.dir, "r", "unsaved\n");
+    try create(tmp.dir, "r", "unsaved\n");
     var buf: [16]u8 = undefined;
     try expectEqualStrings("unsaved\n", try tmp.dir.readFile(io, "r", &buf));
     if (!std.Io.File.Permissions.has_executable_bit) return;
@@ -314,28 +321,34 @@ test "file: create writes a new file readable by its owner only" {
     try std.testing.expectEqual(0, st.permissions.toMode() & 0o077);
 }
 
-test "file: create never replaces a file" {
+test "file: an unnamed file never takes a name in use, and keeps its own" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "r", .data = "older\n" });
-    try expectError(error.PathAlreadyExists, file.create(io, tmp.dir, "r", "newer\n"));
+    var name_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const unnamed: file.Unnamed = try .write(io, tmp.dir, "r", "newer\n", &name_buf);
+    try expectError(error.PathAlreadyExists, unnamed.name(io, tmp.dir, "r"));
     var buf: [16]u8 = undefined;
     try expectEqualStrings("older\n", try tmp.dir.readFile(io, "r", &buf));
+    // Its text waits, whole, under the temporary name beside `r`.
+    try std.testing.expect(std.mem.startsWith(u8, unnamed.path, ".r."));
+    try expectEqualStrings("newer\n", try tmp.dir.readFile(io, unnamed.path, &buf));
 }
 
-test "file: create writes empty and binary contents byte for byte" {
+test "file: an unnamed file holds empty and binary contents byte for byte" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try file.create(io, tmp.dir, "empty", "");
+    try create(tmp.dir, "empty", "");
     const bytes = "\x00\xff\x1b[2J\r\n";
-    try file.create(io, tmp.dir, "bin", bytes);
+    try create(tmp.dir, "bin", bytes);
     var buf: [16]u8 = undefined;
     try expectEqualStrings("", try tmp.dir.readFile(io, "empty", &buf));
     try expectEqualStrings(bytes, try tmp.dir.readFile(io, "bin", &buf));
 }
 
-test "file: create into a missing directory fails and makes nothing" {
+test "file: an unnamed file in a missing directory fails and makes nothing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try expectError(error.FileNotFound, file.create(io, tmp.dir, "no/such/r", "x\n"));
+    var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    try expectError(error.FileNotFound, file.Unnamed.write(io, tmp.dir, "no/such/r", "x\n", &buf));
 }

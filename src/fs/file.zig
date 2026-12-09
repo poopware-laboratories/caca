@@ -126,17 +126,38 @@ pub fn save(io: Io, dir: Dir, path: []const u8, bytes: []const u8, how: SaveOpti
     return written;
 }
 
-pub const CreateError = File.OpenError || File.WritePositionalError || File.SyncError;
+pub const CreateError = temp.CreateError || File.SetPermissionsError || File.WritePositionalError || File.SyncError;
 
-/// Writes `bytes` to a new file at `path`, readable by its owner only;
-/// fails with `error.PathAlreadyExists` rather than replace a file. A
-/// write that fails part way (a full disk) leaves what it wrote.
-pub fn create(io: Io, dir: Dir, path: []const u8, bytes: []const u8) CreateError!void {
-    const f = try dir.createFile(io, path, .{ .exclusive = true, .permissions = owner_only });
-    defer f.close(io);
-    try f.writePositionalAll(io, bytes, 0);
-    try f.sync(io);
-}
+/// A new file written whole, readable by its owner only, under a
+/// temporary name beside the name it is meant for, and not yet given
+/// that name: whatever ends the process before `name`, no file under
+/// that name ever holds part of the text.
+pub const Unnamed = struct {
+    /// Its temporary name, relative to the directory it was written in;
+    /// a slice of the buffer `write` was given.
+    path: []const u8,
+
+    /// Writes `bytes` to a new temporary file beside `near` and syncs it.
+    /// A write that fails part way (a full disk) leaves nothing.
+    pub fn write(io: Io, dir: Dir, near: []const u8, bytes: []const u8, buf: *[Dir.max_path_bytes]u8) CreateError!Unnamed {
+        const tmp = try temp.create(io, dir, near, buf);
+        // A temporary file that cannot be deleted is left, named for
+        // what it was; the error that matters is the write's.
+        errdefer dir.deleteFile(io, tmp.path) catch {};
+        defer tmp.file.close(io);
+        if (File.Permissions.has_executable_bit) try tmp.file.setPermissions(io, owner_only);
+        try tmp.file.writePositionalAll(io, bytes, 0);
+        try tmp.file.sync(io);
+        return .{ .path = tmp.path };
+    }
+
+    /// Gives the file the name `path`, at once and never in place of
+    /// another: `error.PathAlreadyExists` when it is taken. On any error
+    /// the file keeps its temporary name.
+    pub fn name(self: Unnamed, io: Io, dir: Dir, path: []const u8) Dir.RenamePreserveError!void {
+        return dir.renamePreserve(self.path, dir, path, io);
+    }
+};
 
 /// Refuses a path with a part longer than `max_name`. The system refuses
 /// it too, but the standard library's `statFile` panics on that in a Debug

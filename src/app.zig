@@ -61,6 +61,7 @@ test {
     _ = @import("app/loading_test.zig");
     _ = @import("app/load_copy_test.zig");
     _ = @import("app/recovery_test.zig");
+    _ = @import("app/recovery_whole_test.zig");
     _ = @import("app/form_test.zig");
     _ = loop;
     _ = @import("app/loop_test.zig");
