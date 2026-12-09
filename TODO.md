@@ -693,9 +693,17 @@ Safety first, then the biggest daily gains.
           way; a journal it cannot create, that fills up or whose sets
           ran out of memory is said once, and editing goes on until the
           next save starts it again
-  - [ ] M: opening a file that has a journal offers to replay it; a
-        journal written against other file contents than those on disk
-        is refused, never trusted blindly
+    - [x] S: a journal replayed (`journal/replay.zig`): refused for any
+          text but the one its header names, its change sets applied in
+          order, stopped at the first record torn or not fitting the
+          text (bounds, order, the final newline, a size limit), what
+          came before kept; and read back from beside its document
+          (`fs.journal.read`, bounded by `max_journal`)
+    - [ ] S: opening a file that has a journal says so; `:recover`
+          replays it into the buffer as one change that undoes, and
+          `:recover!` deletes it unread; one written against other
+          contents than those on disk is refused and said, never
+          trusted blindly, and left where it is
   - [ ] M: a supervisor: caca starts as a small parent holding the
         terminal's settings and runs the editor as its child; when the
         child dies by a signal its panic handler cannot catch, the
