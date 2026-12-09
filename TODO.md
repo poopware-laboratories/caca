@@ -626,11 +626,16 @@ Safety first, then the biggest daily gains.
         `releaseSignals`, after recovery: 0 lost in 10
   - [ ] S: if the macOS failure comes back, read what the new report
         says and fix that cause
-  - [ ] S: a recovery file is created under its final name and written
+  - [x] S: a recovery file is created under its final name and written
         in place, so a process killed partway (SIGKILL, the
         out-of-memory killer) leaves a cut-off `.recovered` that looks
         whole: write a temporary file and link it to the free name, as
-        saves do, so a recovery file is complete or absent
+        saves do, so a recovery file is complete or absent. Written and
+        synced under a temporary name, then renamed without replacing
+        (`renamePreserve`); with every name taken, or a file system that
+        cannot rename that way, the text stays whole under the
+        temporary name and the message names it. SIGKILL during a
+        200 MB recovery left only the `.tmp` file
 - **PR: concurrency and crash safety.** More work moves off the event
   loop and out of the process, without races: one thread owns the
   editing state, and nothing that changes is shared. Today the loop does

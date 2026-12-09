@@ -52,7 +52,10 @@ test "file: a name of 255 bytes is a name, one of 256 is refused before the syst
     _ = try file.save(io, tmp.dir, longest, "x\n", .{});
     try expectError(error.NameTooLong, file.load(io, gpa, tmp.dir, over, file.max_file));
     try expectError(error.NameTooLong, file.save(io, tmp.dir, over, "x\n", .{}));
-    try expectError(error.NameTooLong, file.create(io, tmp.dir, over, "x\n"));
+    var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    // The temporary name is cut to fit; the name it is given is refused.
+    const unnamed: file.Unnamed = try .write(io, tmp.dir, over, "x\n", &buf);
+    try expectError(error.NameTooLong, unnamed.name(io, tmp.dir, over));
 }
 
 test "file: a long name is refused in any part of the path" {
@@ -62,7 +65,8 @@ test "file: a long name is refused in any part of the path" {
     const over: [file.max_name + 1]u8 = @splat('n');
     try expectError(error.NameTooLong, file.load(io, gpa, tmp.dir, "d/" ++ over, file.max_file));
     try expectError(error.NameTooLong, file.save(io, tmp.dir, over ++ "/f", "x\n", .{}));
-    try expectError(error.NameTooLong, file.create(io, tmp.dir, "./" ++ over, "x\n"));
+    var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    try expectError(error.NameTooLong, file.Unnamed.write(io, tmp.dir, over ++ "/f", "x\n", &buf));
 }
 
 test "file: a file whose directory is missing is told apart from a new file" {

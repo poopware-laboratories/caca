@@ -84,6 +84,10 @@ it.
   a panic. When the terminal hangs up, or the editor is told to end
   (SIGTERM), with changes unsaved, they go to a `<file>.recovered` file
   instead of being lost (a name too long for the suffix is cut to fit).
+  That file is written whole under a temporary name and only then
+  renamed, never over another file, so a recovery file is complete or
+  absent; when no recovery name can be given, the text stays under the
+  temporary name, which the editor reports.
   Hang-up and end signals stay caught until those files are written, so a
   second hang-up (a shell passes its own on to its jobs) cannot end the
   editor halfway through one; when even that fails, the editor says so and exits with status 1.

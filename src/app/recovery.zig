@@ -1,6 +1,7 @@
 //! Recovery files: when the terminal goes away with changes unsaved, the
 //! text is written beside its file as `<file>.recovered` (a scratch buffer
-//! as `caca.recovered`), or `.recovered.1` and on when that is taken.
+//! as `caca.recovered`), or `.recovered.1` and on when that is taken;
+//! the text is written whole under a temporary name, then given that one.
 //! A file name too long for the suffix is cut, between characters, so the
 //! recovery name fits the system's limit on a name. A recovery file never
 //! replaces anything.
@@ -14,12 +15,11 @@ pub const max_name = std.Io.Dir.max_path_bytes;
 /// How many names are tried: `.recovered`, then `.recovered.1` to `.99`.
 pub const max_tries = 100;
 
-pub const Error = fs.file.CreateError || error{ NameTooLong, NoFreeName };
+pub const Error = fs.file.CreateError || error{NameTooLong};
 
 /// Why the recovery file could not be written, in words.
 pub fn describe(e: Error) []const u8 {
     return switch (e) {
-        error.NoFreeName => "every recovery file name is taken",
         else => fs.describe(e),
     };
 }
@@ -37,15 +37,22 @@ pub fn name(buf: *[max_name]u8, path: ?[]const u8, n: usize) error{NameTooLong}!
 }
 
 /// Writes `text` to the first free name for `path` in `dir`, and returns
-/// that name, a slice of `buf`.
+/// that name, a slice of `buf`. The text is written whole under a
+/// temporary name first, so a recovery file is never cut short. When it
+/// cannot be given a recovery name (every one taken, or a file system
+/// that cannot rename without replacing), it keeps the temporary name,
+/// which is returned instead: the text is there, whole.
 pub fn write(io: std.Io, dir: std.Io.Dir, path: ?[]const u8, text: []const u8, buf: *[max_name]u8) Error![]const u8 {
+    var name_buf: [max_name]u8 = undefined;
+    const unnamed = try fs.Unnamed.write(io, dir, try name(&name_buf, path, 0), text, buf);
     for (0..max_tries) |n| {
-        const where = try name(buf, path, n);
-        fs.create(io, dir, where, text) catch |e| switch (e) {
+        const where = name(&name_buf, path, n) catch break;
+        unnamed.name(io, dir, where) catch |e| switch (e) {
             error.PathAlreadyExists => continue,
-            else => return e,
+            else => break,
         };
-        return where;
+        @memcpy(buf[0..where.len], where);
+        return buf[0..where.len];
     }
-    return error.NoFreeName;
+    return unnamed.path;
 }

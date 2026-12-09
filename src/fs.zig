@@ -10,7 +10,7 @@ pub const disk = @import("fs/disk.zig");
 
 pub const load = file.load;
 pub const save = file.save;
-pub const create = file.create;
+pub const Unnamed = file.Unnamed;
 pub const max_name = file.max_name;
 pub const fitName = file.fitName;
 pub const max_file = file.max_file;
