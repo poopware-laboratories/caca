@@ -142,7 +142,10 @@ its roadmap item, and not reported again.
    - Open that file again: the journal must be said; `:recover` must
      give the text as it was at the last change, `u` the file's, and
      `:w` write it. Edit the file elsewhere first: `:recover` must be
-     refused and the journal left; `:recover!` must delete it.
+     refused and the journal left; `:recover!` must delete it. With a
+     journal of hundreds of megabytes (a long scripted edit, then
+     `kill -9`), keys typed right after `:recover` must wait and then
+     edit the replayed text, and `:q!` during the read must quit at once.
    - Suspend in the middle of a prompt and in insert mode, with `Ctrl-z`
      and with `kill -TSTP <pid>` from another shell: the shell's prompt
      must appear clean, and `fg` must return to the same mode, redrawn and

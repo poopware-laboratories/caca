@@ -11,6 +11,7 @@ const rendering = @import("../render.zig");
 const editor = @import("editor.zig");
 const Saving = @import("saving.zig").Saving;
 const Loading = @import("loading.zig").Loading;
+const Recovering = @import("recovering.zig").Recovering;
 const worker = @import("worker.zig");
 const recovery = @import("recovery.zig");
 const Journals = @import("journaling.zig").Journals;
@@ -40,6 +41,9 @@ pub const Session = struct {
     /// meanwhile wait in the decoder, and in `held` once a pause made
     /// them keys.
     loading: ?*Loading = null,
+    /// The journal `:recover` reads and replays, off the event loop;
+    /// owned. Keys typed meanwhile are held as for a load.
+    recovering: ?*Recovering = null,
     /// Events decoded at an Escape timeout during a load, waiting for it
     /// in order; owned, pastes included. From `held_next` on, not typed
     /// yet.
@@ -159,14 +163,14 @@ pub const Session = struct {
     /// during a load too, so a pause after an Escape is kept. Also when
     /// keys held for a load that is over are still to be typed.
     pub fn waiting(self: *const Session) bool {
-        if (self.loading == null and self.held_next < self.held.items.len) return true;
+        if (!self.reading() and self.held_next < self.held.items.len) return true;
         return self.decoder.pendingLen() > 0;
     }
 
     /// Bytes read from the terminal. While a file is read they are held,
     /// up to `max_held` (a read that does not fit is dropped whole).
     pub fn feed(self: *Session, bytes: []const u8) editor.Error!void {
-        if (self.loading != null and self.decoder.pendingLen() + self.held_bytes + bytes.len > self.max_held) {
+        if (self.reading() and self.decoder.pendingLen() + self.held_bytes + bytes.len > self.max_held) {
             self.dropped = true;
             return;
         }
@@ -180,7 +184,7 @@ pub const Session = struct {
     /// No more bytes came soon after the last ones: a lone Escape is a key.
     /// During a load the keys are decoded now and held for it.
     pub fn timeout(self: *Session) editor.Error!void {
-        if (self.loading != null) return self.hold();
+        if (self.reading()) return self.hold();
         try self.drain(true);
     }
 
@@ -205,6 +209,11 @@ pub const Session = struct {
         }
     }
 
+    /// Whether a file or a journal is being read, and keys wait for it.
+    fn reading(self: *const Session) bool {
+        return self.loading != null or self.recovering != null;
+    }
+
     fn outOfMemory(self: *Session) void {
         self.ed.message.set(true, "out of memory", .{});
     }
@@ -221,7 +230,7 @@ pub const Session = struct {
     }
 
     fn drain(self: *Session, final: bool) editor.Error!void {
-        while (!self.done() and self.loading == null) {
+        while (!self.done() and !self.reading()) {
             // A mapping's keys come before the bytes typed after it.
             if (self.ed.hasRest()) {
                 try self.ed.resumeKeys();
@@ -293,40 +302,66 @@ pub const Session = struct {
                 };
                 self.ed.message.set(false, "reading \"{f}\"", .{editor.Message.path(p)});
             },
-            .recover => |discard| self.journals.recover(self.gpa, self.io, self.dir, &self.ed, discard),
+            .recover => |discard| {
+                if (!self.journals.recover(self.io, self.dir, &self.ed, discard)) return;
+                self.recovering = Recovering.start(self.gpa, self.io, self.dir, self.ed.path.?, self.ed.doc.text(), self.notify, self.start_worker) catch {
+                    self.outOfMemory();
+                    return;
+                };
+            },
         }
     }
 
-    /// Reports the save and the load in flight if they have finished, and
-    /// types the keys held for the load; never waits.
+    /// Reports the save and the read (a load or a recovery) in flight if
+    /// they have finished, and types the keys held for the read; never
+    /// waits.
     pub fn collect(self: *Session) editor.Error!void {
         if (self.saving) |job| {
             if (job.isFinished()) self.report(job);
         }
-        const job = self.loading orelse return;
-        if (!job.isFinished()) return;
-        self.reportLoad(job);
+        if (self.loading) |job| {
+            if (!job.isFinished()) return;
+            self.reportLoad(job);
+        } else if (self.recovering) |job| {
+            if (!job.isFinished()) return;
+            self.reportRecover(job);
+        } else return;
         try self.drain(false);
         if (self.dropped) self.ed.message.set(true, "keys typed while reading were dropped", .{});
         self.dropped = false;
     }
 
-    /// Waits for the save and the load in flight, if any, and reports
-    /// them. Keys held for the load stay in the decoder.
+    /// Waits for the save and the read in flight, if any, and reports
+    /// them. Keys held for the read stay in the decoder.
     pub fn settle(self: *Session) void {
         if (self.saving) |job| self.report(job);
         if (self.loading) |job| self.reportLoad(job);
+        if (self.recovering) |job| self.reportRecover(job);
     }
 
-    /// Stops the load in flight, if any, and forgets it and the keys held
-    /// for it, unreported: nobody is there to use them.
+    /// Stops the read in flight (a load or a recovery), if any, and
+    /// forgets it and the keys held for it, unreported: nobody is there
+    /// to use them.
     fn dropLoad(self: *Session) void {
-        const job = self.loading orelse return;
-        job.cancel();
-        job.wait();
-        self.loading = null;
-        job.destroy();
+        if (self.loading) |job| {
+            job.cancel();
+            job.wait();
+            self.loading = null;
+            job.destroy();
+        } else if (self.recovering) |job| {
+            job.cancel();
+            job.wait();
+            self.recovering = null;
+            job.destroy();
+        } else return;
         self.clearHeld();
+    }
+
+    fn reportRecover(self: *Session, job: *Recovering) void {
+        job.wait();
+        self.recovering = null;
+        defer job.destroy();
+        self.journals.replayed(self.gpa, self.io, self.dir, &self.ed, job.take().?);
     }
 
     fn reportLoad(self: *Session, job: *Loading) void {

@@ -68,3 +68,19 @@ test "journal read: a directory in the journal's place is not read" {
     try tmp.dir.createDirPath(io, ".f.journal");
     try expect(std.meta.isError(journal.read(io, gpa, tmp.dir, "f", journal.max_journal)));
 }
+
+test "journal read: a read asked to stop fails with Stopped, and one not asked reads it all" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of("abc\n"), journal.max_journal);
+    j.close(io);
+    var stop: std.atomic.Value(bool) = .init(true);
+    try expectError(error.Stopped, journal.readUntil(io, gpa, tmp.dir, "f", journal.max_journal, &stop));
+    stop.store(false, .release);
+    const bytes = (try journal.readUntil(io, gpa, tmp.dir, "f", journal.max_journal, &stop)).?;
+    defer gpa.free(bytes);
+    try expectEqual(jr.header.len, bytes.len);
+    // None there is null whether or not it was asked to stop.
+    stop.store(true, .release);
+    try expectEqual(null, try journal.readUntil(io, gpa, tmp.dir, "g", journal.max_journal, &stop));
+}

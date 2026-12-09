@@ -20,6 +20,9 @@ fn feedKeys(s: *Session, keys: []const u8) !void {
     for (keys) |*b| {
         try s.feed(b[0..1]);
         try s.timeout();
+        // A :recover reads off the loop: its answer is in before the
+        // next key.
+        if (s.recovering != null) s.settle();
     }
 }
 

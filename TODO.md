@@ -711,9 +711,12 @@ Safety first, then the biggest daily gains.
           contents than those on disk is refused and said, never
           trusted blindly, and left where it is; until then the buffer
           keeps no journal of its own, and a save or quit leaves it
-    - [ ] S: `:recover` reads and replays on the event loop: a journal
+    - [x] S: `:recover` reads and replays on the event loop: a journal
           near `max_journal` (1 GiB) freezes typing while it is read;
-          read it off the loop as `:e` reads a file
+          read it off the loop as `:e` reads a file. Read and replayed
+          on a worker (`recovering.zig`) onto a copy of the text, the
+          keys typed meanwhile held as for a load; a quit or hang-up
+          stops the read and leaves the journal as it was
   - [ ] M: a supervisor: caca starts as a small parent holding the
         terminal's settings and runs the editor as its child; when the
         child dies by a signal its panic handler cannot catch, the

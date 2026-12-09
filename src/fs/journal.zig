@@ -45,9 +45,15 @@ pub const ReadError = files.LoadError;
 /// The journal an earlier session left beside the document at `target`,
 /// at most `limit` bytes; null when there is none. Caller owns the bytes.
 pub fn read(io: Io, gpa: std.mem.Allocator, dir: Dir, target: []const u8, limit: usize) ReadError!?[]u8 {
+    return readUntil(io, gpa, dir, target, limit, &.init(false));
+}
+
+/// As `read`, failing with `error.Stopped` once `stop` is set (see
+/// `files.loadUntil`): nobody wants it any more.
+pub fn readUntil(io: Io, gpa: std.mem.Allocator, dir: Dir, target: []const u8, limit: usize, stop: *const std.atomic.Value(bool)) ReadError!?[]u8 {
     var buf: [Dir.max_path_bytes]u8 = undefined;
     const p = try pathOf(&buf, target);
-    return files.load(io, gpa, dir, p, limit) catch |e| switch (e) {
+    return files.loadUntil(io, gpa, dir, p, limit, stop) catch |e| switch (e) {
         error.NoDirectory => null,
         else => |other| other,
     };
