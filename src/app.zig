@@ -61,6 +61,8 @@ test {
     _ = @import("app/session_worker_test.zig");
     _ = @import("app/session_journal_test.zig");
     _ = @import("app/session_journal_save_test.zig");
+    _ = @import("app/session_recover_test.zig");
+    _ = @import("app/session_recover_more_test.zig");
     _ = @import("app/journaling.zig");
     _ = @import("app/worker.zig");
     _ = @import("app/worker_test.zig");

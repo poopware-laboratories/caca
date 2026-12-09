@@ -95,6 +95,9 @@ it.
   created owner-only and never over an existing one, holds every change
   since the last save, each synced as it is made, up to 1 GiB; it is
   removed on a save, a quit or a close, and kept when the editor dies.
+  One found on opening is only said: it is replayed (`:recover`) only
+  onto the very text it was written against (length and XxHash64), its
+  records checked by CRC-32 and bounds, and never deleted unasked.
 - **One dependency.** Apart from the Zig standard library, the only
   third-party code is mimalloc, pinned by URL and hash in `build.zig.zon`.
 

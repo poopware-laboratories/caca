@@ -62,7 +62,9 @@ jobs:
       - name: The gate's tests
         run: sh .github/scripts/gate_test.sh
 
-  # glibc on Ubuntu, and macOS on Apple Silicon.
+  # glibc on Ubuntu, and macOS on Apple Silicon. The macOS jobs run but
+  # are not required (see `ci`): their hosted runners went unavailable for
+  # whole runs, and their failures are worked through on `main`.
   test:
     strategy:
       fail-fast: false
@@ -299,7 +301,8 @@ jobs:
   # the start; .github/scripts/gate.sh waits for every other job of this
   # run through the Actions API and passes only when each succeeded or was
   # skipped by its own `if` (`ratio` outside pull requests). New and
-  # renamed jobs are waited for without changing it; `zig-latest` is not.
+  # renamed jobs are waited for without changing it; those in OPTIONAL_JOBS
+  # (one name per line) are not, and may fail.
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -313,7 +316,10 @@ jobs:
       - name: Every required job passed
         env:
           GH_TOKEN: ${{ github.token }}
-          OPTIONAL_JOBS: zig-latest
+          OPTIONAL_JOBS: |-
+            zig-latest
+            test (macos-latest, debug)
+            test (macos-latest, safe)
         run: sh .github/scripts/gate.sh
 
   # The newest stable Zig, to learn early what the next upgrade breaks.

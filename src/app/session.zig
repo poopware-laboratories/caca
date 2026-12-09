@@ -293,6 +293,7 @@ pub const Session = struct {
                 };
                 self.ed.message.set(false, "reading \"{f}\"", .{editor.Message.path(p)});
             },
+            .recover => |discard| self.journals.recover(self.gpa, self.io, self.dir, &self.ed, discard),
         }
     }
 

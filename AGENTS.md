@@ -77,7 +77,7 @@ the tests).
 - **CI** (`.github/workflows/ci.yml`, all with the pinned Zig) runs
   `fmt-check`; `lint` (actionlint on the workflows, shellcheck and the
   gate's tests on the scripts); the tests in Debug and ReleaseSafe on Ubuntu, macOS (Apple
-  Silicon), Alpine (musl, whose binary must be static) and
+  Silicon; run but not required, see below), Alpine (musl, whose binary must be static) and
   `aarch64-linux-musl` under qemu, with ReleaseSafe again at
   `-Dmimalloc-secure=off`; a ReleaseSafe build of every supported target, with
   `zig build compare-build` (the comparison driver, compiled but not run);
@@ -87,13 +87,17 @@ the tests).
   15 minutes (30 under the sanitizer) and each test job at 45. On a pull request the
   `ratio` job counts the 3:1 rule over its diff. The `ci` job starts with
   them, waits for every one (`.github/scripts/gate.sh`) and passes only
-  when each passed or was skipped by its own condition, and `title.yml` checks that a pull
+  when each passed or was skipped by its own condition, except those
+  it lists in `OPTIONAL_JOBS`, and `title.yml` checks that a pull
   request's title is a Conventional Commit; `main` requires both, takes
   only squash merges and no direct or force pushes, so a pull request
   set to auto-merge merges once they pass. All must pass; run
   them before pushing (`-Dtarget=x86_64-linux-musl` for musl,
   `-Dtarget=aarch64-linux-musl -fqemu` with `qemu-user` for aarch64). The
-  `zig-latest` job tries the newest stable Zig without blocking.
+  `zig-latest` job tries the newest stable Zig without blocking, and
+  the two macOS test jobs run without blocking either: their hosted
+  runners went unavailable for whole runs, so macOS failures are worked
+  through on `main` (see `TODO.md`) until they are required again.
 - **Platform-gated code** (`switch (builtin.target.os.tag)` and other
   `@import("builtin")` checks) is only analyzed for the target you build. Zig compiles lazily:
   a function nobody calls is never type-checked. Check other targets with
@@ -287,7 +291,7 @@ terminal ◄── render::diff ◄── render::Screen ◄── app::layout �
 |------|----------------|
 | `src/main.zig` | Process setup only: the process allocator, I/O, the arguments, the panic handler that restores the terminal, then `app.run`. No logic worth testing lives here. |
 | `src/root.zig` | The `caca` module: re-exports every subsystem namespace, so `zig build test` reaches their tests. |
-| `src/app/` | `run.zig`: a command line to an exit code (tested in `run_test.zig`); `exit.zig`: the exit codes; `edit.zig`: reads the file (refusing one it cannot), opens the terminal, runs the loop, restores the terminal however it ends; `loop.zig`: the event loop, generic over the terminal so tests script it; `session.zig`: an `Editor` joined to terminal bytes, files and frames; `saving.zig`: one save on its own thread, which wakes the loop when done; `worker.zig`: how a save or load starts, on its own thread or when a test runs it; `loading.zig`: one `:e` load on its own thread, the keys typed meanwhile held for the file it reads (decoded at each pause, so an Escape keeps its timeout), stopped and dropped when the editor quits or hangs up; `recovery.zig`: the file each buffer's unsaved changes go to when the terminal hangs up or the editor is told to end (SIGTERM); `journaling.zig`: the crash journal of every buffer with a file, created on its first change, appended to with each change set, started again on a save, removed on a close or a quit and kept otherwise; `editor.zig`: the editing state and key routing; `buffers.zig`: the buffers open besides the current one, which stays in the editor's fields, opening, finding (by path, however spelled, or by the file read), switching and closing them (`:e`, `:bn`, `:bp`, `:b`, `:bd`), and the check that none has unsaved changes before quitting; `message.zig`: the message line under the status line, its path shortened to fit; `requesting.zig`: the saves and loads it asks the shell for; `prompting.zig`: what a submitted prompt does; `viewing.zig`: the view keys (`v`, pages); `commands.zig`: `:` command parsing, `:map` included; `layout.zig`: the screen layout. |
+| `src/app/` | `run.zig`: a command line to an exit code (tested in `run_test.zig`); `exit.zig`: the exit codes; `edit.zig`: reads the file (refusing one it cannot), opens the terminal, runs the loop, restores the terminal however it ends; `loop.zig`: the event loop, generic over the terminal so tests script it; `session.zig`: an `Editor` joined to terminal bytes, files and frames; `saving.zig`: one save on its own thread, which wakes the loop when done; `worker.zig`: how a save or load starts, on its own thread or when a test runs it; `loading.zig`: one `:e` load on its own thread, the keys typed meanwhile held for the file it reads (decoded at each pause, so an Escape keeps its timeout), stopped and dropped when the editor quits or hangs up; `recovery.zig`: the file each buffer's unsaved changes go to when the terminal hangs up or the editor is told to end (SIGTERM); `journaling.zig`: the crash journal of every buffer with a file, created on its first change, appended to with each change set, started again on a save, removed on a close or a quit and kept otherwise, and one an earlier session left said on opening and replayed or deleted by `:recover` and `:recover!`; `editor.zig`: the editing state and key routing; `buffers.zig`: the buffers open besides the current one, which stays in the editor's fields, opening, finding (by path, however spelled, or by the file read), switching and closing them (`:e`, `:bn`, `:bp`, `:b`, `:bd`), and the check that none has unsaved changes before quitting; `message.zig`: the message line under the status line, its path shortened to fit; `requesting.zig`: the saves and loads it asks the shell for; `prompting.zig`: what a submitted prompt does; `viewing.zig`: the view keys (`v`, pages); `commands.zig`: `:` command parsing, `:map` included; `layout.zig`: the screen layout. |
 | `src/cli/` | `command.zig`: what a command line asks for, and its error messages; `parse.zig`: pure parsing; `usage.zig`: the help text. |
 | `src/alloc/` | `mimalloc.zig`: the `std.mem.Allocator` wrapper around mimalloc, the only code that calls `mi_*` (tested in `mimalloc_test.zig`). `process.zig`: which allocator each build mode uses, and `Gpa`, its init, allocator and deinit. |
 | `src/simd/` | One kernel per file with its scalar reference and width-generic form: `count.zig`, `find.zig`, `control.zig`, `plain.zig`; `width.zig`: the default vector width; `kernels_test.zig`: every kernel against its reference at every width. |

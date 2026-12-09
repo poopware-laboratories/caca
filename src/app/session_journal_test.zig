@@ -197,13 +197,14 @@ test "session journal: none for a buffer without a file" {
     try expectEqual(null, try it.next(io));
 }
 
-test "session journal: a journal a crash left is never touched; said once, editing goes on" {
+test "session journal: a journal that appeared since opening is never touched; said once, editing goes on" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "abc\n" });
-    try tmp.dir.writeFile(io, .{ .sub_path = ".f.journal", .data = "left by a crash" });
     var s: Session = try .init(gpa, io, tmp.dir, "f", 80, 5);
     defer s.deinit();
+    // Another session's, written after this one opened the file.
+    try tmp.dir.writeFile(io, .{ .sub_path = ".f.journal", .data = "left by a crash" });
     try feedKeys(&s, "ix");
     try expectEqualStrings("xabc\n", s.ed.doc.text());
     try expectEqualStrings("cannot journal \"f\": the file already exists; editing goes on", s.ed.message.text());

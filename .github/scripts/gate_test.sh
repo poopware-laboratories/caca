@@ -71,6 +71,20 @@ check "it waits for a queued job, then fails with it" 1 "bench ended as failure"
 check "it reads again until the run is set up" 0 "waiting for 0 of 0 jobs" \
 	"" \
 	"fmt${tab}$s\n"
+# One name per line, so a matrix job's name (with spaces) can be listed.
+OPTIONAL_JOBS='zig-latest
+test (macos-latest, debug)'
+export OPTIONAL_JOBS
+check "listed optional jobs may fail, spaces and all" 0 "every required job passed" \
+	"fmt${tab}$s\ntest (macos-latest, debug)${tab}completed${tab}cancelled\nzig-latest${tab}completed${tab}failure\n"
+check "listed optional jobs are not waited for" 0 "every required job passed" \
+	"fmt${tab}$s\ntest (macos-latest, debug)${tab}queued${tab}\n" \
+	"fmt${tab}$s\ntest (macos-latest, debug)${tab}completed${tab}failure\n"
+check "a name is matched whole, not in part" 1 "test (macos-latest, safe) ended as failure" \
+	"fmt${tab}$s\ntest (macos-latest, safe)${tab}completed${tab}failure\n"
+check "a name is not split at its spaces" 1 "test ended as failure" \
+	"fmt${tab}$s\ntest${tab}completed${tab}failure\n"
+unset OPTIONAL_JOBS
 check "the summary marks a pass" 0 "| fmt | ✅ success |" \
 	"fmt${tab}$s\n"
 

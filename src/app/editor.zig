@@ -48,6 +48,9 @@ pub const Request = union(enum) {
     save: Save,
     /// Read `path`, then `finishLoad`.
     load: []const u8,
+    /// Replay the journal left beside the current file, or delete it
+    /// when `true` (`:recover!`).
+    recover: bool,
 
     pub const Save = struct {
         path: []const u8,

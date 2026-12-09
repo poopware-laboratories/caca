@@ -153,6 +153,10 @@ fn command(ed: *Editor, line: []const u8) Error!void {
         .cycle => |way| buffers.cycle(ed, way == .next),
         .buffer => |name| buffers.goToNamed(ed, name),
         .close => |how| try buffers.close(ed, how.force),
+        .recover => |r| {
+            if (ed.path == null) return ed.message.set(true, "no file name; a buffer without one has no journal", .{});
+            try ed.ask(.{ .recover = r.discard });
+        },
         .unmap => |u| if (!ed.mappings.remove(u.mode, u.key)) {
             var name: [input.keyname.max_name]u8 = undefined;
             ed.message.set(true, "{s} is not mapped in {t} mode", .{ input.keyname.format(u.key, &name), u.mode });
