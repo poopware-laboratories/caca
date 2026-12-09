@@ -37,7 +37,7 @@ test "journal: a name too long is cut between characters to fit" {
 test "journal: created with its header, and holding each change set appended" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "notes.txt", "ab\n", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "notes.txt", .of("ab\n"), journal.max_journal);
     defer j.close(io);
     try expectEqualStrings(".notes.txt.journal", j.path());
     const sets = [_][]const Change{
@@ -63,7 +63,7 @@ test "journal: beside a document in another directory" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDir(io, "sub", .default_dir);
-    var j = try journal.Journal.create(io, tmp.dir, "sub/a.zig", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "sub/a.zig", .of(""), journal.max_journal);
     defer j.close(io);
     try expectEqualStrings("sub/.a.zig.journal", j.path());
     try tmp.dir.access(io, "sub/.a.zig.journal", .{});
@@ -73,7 +73,7 @@ test "journal: one left by a crash is never opened or written over" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = ".f.journal", .data = "earlier" });
-    try expectError(error.PathAlreadyExists, journal.Journal.create(io, tmp.dir, "f", "", journal.max_journal));
+    try expectError(error.PathAlreadyExists, journal.Journal.create(io, tmp.dir, "f", .of(""), journal.max_journal));
     const bytes = try read(tmp.dir, ".f.journal");
     defer gpa.free(bytes);
     try expectEqualStrings("earlier", bytes);
@@ -83,7 +83,7 @@ test "journal: only its owner may read it, as the text it holds" {
     if (!std.Io.File.Permissions.has_executable_bit) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), journal.max_journal);
     defer j.close(io);
     const st = try tmp.dir.statFile(io, ".f.journal", .{});
     try expectEqual(0o600, st.permissions.toMode() & 0o777);
@@ -94,7 +94,7 @@ test "journal: a change set past the limit is refused whole, and the ones before
     defer tmp.cleanup();
     const one = [_]Change{.{ .start = 0, .end = 0, .text = "abc" }};
     const room = jr.header.len + jr.record.size(&one);
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", room);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), room);
     defer j.close(io);
     try j.append(io, &one);
     try expectError(error.Full, j.append(io, &.{.{ .start = 0, .end = 0, .text = "d" }}));
@@ -108,7 +108,7 @@ test "journal: a change set past the limit is refused whole, and the ones before
 test "journal: a limit smaller than the header refuses to start" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try expectError(error.Full, journal.Journal.create(io, tmp.dir, "f", "", jr.header.len - 1));
+    try expectError(error.Full, journal.Journal.create(io, tmp.dir, "f", .of(""), jr.header.len - 1));
     // And leaves no file behind.
     try expectError(error.FileNotFound, tmp.dir.access(io, ".f.journal", .{}));
 }
@@ -116,19 +116,19 @@ test "journal: a limit smaller than the header refuses to start" {
 test "journal: removed, it is gone; closed, it stays for a replay" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var gone = try journal.Journal.create(io, tmp.dir, "a", "", journal.max_journal);
+    var gone = try journal.Journal.create(io, tmp.dir, "a", .of(""), journal.max_journal);
     try gone.remove(io, tmp.dir);
     try expectError(error.FileNotFound, tmp.dir.access(io, ".a.journal", .{}));
-    var kept = try journal.Journal.create(io, tmp.dir, "b", "", journal.max_journal);
+    var kept = try journal.Journal.create(io, tmp.dir, "b", .of(""), journal.max_journal);
     kept.close(io);
     try tmp.dir.access(io, ".b.journal", .{});
     // Once removed, a new one may start under the same name.
-    var again = try journal.Journal.create(io, tmp.dir, "a", "", journal.max_journal);
+    var again = try journal.Journal.create(io, tmp.dir, "a", .of(""), journal.max_journal);
     again.close(io);
 }
 
 test "journal: a directory that cannot be written has no journal, and says why" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try expectError(error.FileNotFound, journal.Journal.create(io, tmp.dir, "missing/f", "", journal.max_journal));
+    try expectError(error.FileNotFound, journal.Journal.create(io, tmp.dir, "missing/f", .of(""), journal.max_journal));
 }

@@ -12,6 +12,8 @@ pub fn describe(e: anyerror) []const u8 {
         error.DiskQuota => "the disk quota is used up",
         error.FileNotFound => "no such file or directory",
         error.FileTooBig, error.StreamTooLong => "the file is too big",
+        error.Full => "the journal is full",
+        error.Broken => "a write to the journal failed",
         error.InputOutput => "an input/output error",
         error.IsDir => "is a directory",
         error.NameTooLong => "the name is too long",

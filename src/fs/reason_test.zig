@@ -29,6 +29,11 @@ test "reason: the rarer system errors read as words too" {
     try expectEqualStrings("the disk quota is used up", reason.describe(error.DiskQuota));
 }
 
+test "reason: why a journal stopped reads as words" {
+    try expectEqualStrings("the journal is full", reason.describe(error.Full));
+    try expectEqualStrings("a write to the journal failed", reason.describe(error.Broken));
+}
+
 test "reason: an error from elsewhere keeps its name" {
     try expectEqualStrings("SomethingNew", reason.describe(error.SomethingNew));
     try expectEqualStrings("AntivirusInterference", reason.describe(error.AntivirusInterference));

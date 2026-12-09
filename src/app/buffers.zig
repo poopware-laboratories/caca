@@ -98,6 +98,15 @@ pub fn buffer(ed: *const Editor, index: usize) Ref {
     return .{ .doc = &p.doc, .path = p.path, .disk = p.disk, .form = p.form };
 }
 
+/// Buffer `index`'s document (below `bufferCount`), to change in place.
+/// Borrowed: valid until the next `open` or `switchTo`.
+pub fn document(ed: *Editor, index: usize) *edit.Document {
+    const b = &ed.buffers;
+    std.debug.assert(index < bufferCount(ed));
+    if (index == b.current) return &ed.doc;
+    return &b.others.items[if (index < b.current) index else index - 1].doc;
+}
+
 /// The first buffer besides the current one with unsaved changes.
 pub fn otherModified(ed: *const Editor) ?usize {
     for (0..bufferCount(ed)) |i| {

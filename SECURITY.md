@@ -91,6 +91,10 @@ it.
   Hang-up and end signals stay caught until those files are written, so a
   second hang-up (a shell passes its own on to its jobs) cannot end the
   editor halfway through one; when even that fails, the editor says so and exits with status 1.
+- **A crash journal** beside each edited file (`.<file>.journal`),
+  created owner-only and never over an existing one, holds every change
+  since the last save, each synced as it is made, up to 1 GiB; it is
+  removed on a save, a quit or a close, and kept when the editor dies.
 - **One dependency.** Apart from the Zig standard library, the only
   third-party code is mimalloc, pinned by URL and hash in `build.zig.zon`.
 

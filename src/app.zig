@@ -6,8 +6,9 @@
 //! (`commands.zig`), prompts (`prompting.zig`), view keys
 //! (`viewing.zig`) and screen layout (`layout.zig`); a session joining it
 //! to bytes, files and frames (`session.zig`), saving and loading off the
-//! loop (`saving.zig`, `loading.zig`) and recovering unsaved changes on a
-//! hang-up (`recovery.zig`); the event loop (`loop.zig`); and editing in
+//! loop (`saving.zig`, `loading.zig`), the crash journal of each buffer
+//! (`journaling.zig`) and recovering unsaved changes on a hang-up
+//! (`recovery.zig`); the event loop (`loop.zig`); and editing in
 //! the real terminal (`edit.zig`).
 
 pub const exit = @import("app/exit.zig");
@@ -58,6 +59,9 @@ test {
     _ = @import("app/session_focus_test.zig");
     _ = @import("app/session_load_test.zig");
     _ = @import("app/session_worker_test.zig");
+    _ = @import("app/session_journal_test.zig");
+    _ = @import("app/session_journal_save_test.zig");
+    _ = @import("app/journaling.zig");
     _ = @import("app/worker.zig");
     _ = @import("app/worker_test.zig");
     _ = @import("app/saving_test.zig");

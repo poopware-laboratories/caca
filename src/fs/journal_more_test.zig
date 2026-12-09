@@ -21,7 +21,7 @@ fn read(dir: std.Io.Dir, path: []const u8) ![]u8 {
 test "journal more: a write that fails stops the journal, the records before it kept" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), journal.max_journal);
     try j.append(io, &.{.{ .start = 0, .end = 0, .text = "kept" }});
     const kept = j.written;
     // The same file, open for reading only: every write to it fails.
@@ -41,7 +41,7 @@ test "journal more: a write that fails stops the journal, the records before it 
 test "journal more: records larger than the write buffer, many in a row, read back whole" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "base", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of("base"), journal.max_journal);
     defer j.close(io);
     var prng: std.Random.DefaultPrng = .init(0x6a6f75726e);
     const r = prng.random();
@@ -72,11 +72,11 @@ test "journal more: a change set ending exactly at the limit is taken, one byte 
     defer tmp.cleanup();
     const set = [_]Change{.{ .start = 0, .end = 0, .text = "12345" }};
     const room = jr.header.len + jr.record.size(&set);
-    var at = try journal.Journal.create(io, tmp.dir, "a", "", room);
+    var at = try journal.Journal.create(io, tmp.dir, "a", .of(""), room);
     defer at.close(io);
     try at.append(io, &set);
     try expectEqual(room, at.written);
-    var over = try journal.Journal.create(io, tmp.dir, "b", "", room - 1);
+    var over = try journal.Journal.create(io, tmp.dir, "b", .of(""), room - 1);
     defer over.close(io);
     try expectError(error.Full, over.append(io, &set));
     try expectEqual(jr.header.len, over.written);
@@ -85,7 +85,7 @@ test "journal more: a change set ending exactly at the limit is taken, one byte 
 test "journal more: an empty change set is a record, and replays as nothing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), journal.max_journal);
     defer j.close(io);
     try j.append(io, &.{});
     const bytes = try read(tmp.dir, ".f.journal");
@@ -110,7 +110,7 @@ test "journal more: a name that fits exactly is kept whole, one byte longer is c
 test "journal more: a document named through ./ has its journal there too" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "./f", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "./f", .of(""), journal.max_journal);
     defer j.close(io);
     try expectEqualStrings("./.f.journal", j.path());
     try tmp.dir.access(io, ".f.journal", .{});
@@ -119,7 +119,7 @@ test "journal more: a document named through ./ has its journal there too" {
 test "journal more: removing one someone else deleted says so" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", journal.max_journal);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), journal.max_journal);
     try tmp.dir.deleteFile(io, ".f.journal");
     try expectError(error.FileNotFound, j.remove(io, tmp.dir));
 }
@@ -127,7 +127,7 @@ test "journal more: removing one someone else deleted says so" {
 test "journal more: a journal refused for its limit can still be removed" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    var j = try journal.Journal.create(io, tmp.dir, "f", "", jr.header.len);
+    var j = try journal.Journal.create(io, tmp.dir, "f", .of(""), jr.header.len);
     try expectError(error.Full, j.append(io, &.{}));
     try j.remove(io, tmp.dir);
     try expectError(error.FileNotFound, tmp.dir.access(io, ".f.journal", .{}));
