@@ -22,7 +22,7 @@
 > [!WARNING]
 > **caca is in early development.** It edits files with
 > Kakoune-style modal keys, multiple selections, regular-expression search,
-> undo and several buffers (`:e`, `:bn`, `:bp`), and it saves atomically.
+> undo and several buffers (`:e`, `:bn`, `:bp`, `:b`, `:bd`), and it saves atomically.
 > Syntax highlighting and configuration are not yet available. The roadmap is
 > [`TODO.md`](TODO.md); the
 > [issue tracker](https://github.com/poopware-laboratories/caca/issues)

@@ -161,6 +161,9 @@ make more change nothing, and the message line says "too many selections
 | `:e! [file]` | reload the current file from disk, discarding changes; with another `file`, as `:e` |
 | `:bn`, `:bnext` | switch to the next buffer, from the last to the first; refused while the current buffer is being saved |
 | `:bp`, `:bprevious` | switch to the previous buffer, from the first to the last; likewise |
+| `:b <name>`, `:buffer <name>` | switch to a buffer: `name` is its number, counted from 1 in the order they were opened, or its path, or a part of the path that only one buffer has; likewise refused during a save |
+| `:bd`, `:bdelete` | close the current buffer; the one after it takes its place, or the one before when it was the last, or an empty buffer without a file when it was the only one. Refused over unsaved changes and while the buffer is being saved |
+| `:bd!` | close the current buffer, discarding its unsaved changes; still refused while it is being saved |
 | `:<n>` | go to line `n` |
 | `:map <mode> <key> <keys>` | in `normal` or `insert` mode, typing `key` types `keys` instead |
 | `:unmap <mode> <key>` | forget the mapping of `key` in that mode |

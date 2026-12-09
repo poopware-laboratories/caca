@@ -152,6 +152,48 @@ pub fn cycle(ed: *Editor, next: bool) void {
     goTo(ed, if (next) (i + 1) % n else (i + n - 1) % n);
 }
 
+/// `:b <name>`: the buffer numbered `name`, counted from 1, else the one
+/// whose path is `name`, else the only one whose path contains it. Says
+/// why when none or several match.
+pub fn goToNamed(ed: *Editor, name: []const u8) void {
+    const n = bufferCount(ed);
+    if (std.fmt.parseInt(usize, name, 10)) |number| {
+        if (number >= 1 and number <= n) return goTo(ed, number - 1);
+    } else |_| {
+        if (find(ed, name)) |i| return goTo(ed, i);
+        var found: usize = 0;
+        var count: usize = 0;
+        for (0..n) |i| {
+            const p = buffer(ed, i).path orelse continue;
+            if (std.mem.indexOf(u8, p, name) == null) continue;
+            found = i;
+            count += 1;
+        }
+        if (count == 1) return goTo(ed, found);
+        if (count > 1) return ed.message.set(true, "\"{f}\" matches {d} buffers", .{ Message.path(name), count });
+    }
+    ed.message.set(true, "no buffer matches \"{f}\"", .{Message.path(name)});
+}
+
+/// `:bd`: closes the current buffer. The one after it takes its place,
+/// or the one before when it was the last, or an empty buffer without a
+/// file when it was the only one. Refused while a save is in flight, and
+/// over unsaved changes unless `force`. Out of memory leaves every
+/// buffer as it was.
+pub fn close(ed: *Editor, force: bool) error{OutOfMemory}!void {
+    if (ed.doc.isSaving()) return ed.message.set(true, "cannot close a buffer while a save is being written", .{});
+    if (!force and ed.doc.isModified()) return ed.message.set(true, "unsaved changes; :bd! discards them", .{});
+    const b = &ed.buffers;
+    const next: Parked = if (b.others.items.len == 0)
+        .{ .doc = try .init(ed.gpa, ""), .path = null, .disk = .unknown, .form = .{}, .view = .{} }
+    else
+        b.others.orderedRemove(if (b.current < b.others.items.len) b.current else b.current - 1);
+    var old = park(ed);
+    old.deinit(ed.gpa);
+    unpark(ed, next);
+    b.current = @min(b.current, b.others.items.len);
+}
+
 fn park(ed: *const Editor) Parked {
     return .{ .doc = ed.doc, .path = ed.path, .disk = ed.disk, .form = ed.form, .view = ed.view };
 }

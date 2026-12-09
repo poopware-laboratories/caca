@@ -56,6 +56,25 @@ test "commands: the next and the previous buffer" {
     try std.testing.expectError(error.UnknownCommand, commands.parse("bn!"));
 }
 
+test "commands: a buffer by its name or number" {
+    try expectParse("b notes.txt", .{ .buffer = "notes.txt" });
+    try expectParse("buffer 2", .{ .buffer = "2" });
+    try expectParse("b   src/a.zig  ", .{ .buffer = "src/a.zig" });
+    try std.testing.expectError(error.MissingBuffer, commands.parse("b"));
+    try std.testing.expectError(error.MissingBuffer, commands.parse("buffer"));
+    try std.testing.expectError(error.TooManyArguments, commands.parse("b a b"));
+    try std.testing.expectEqualStrings("a buffer name or number is needed", commands.describe(error.MissingBuffer));
+}
+
+test "commands: close the current buffer, forced or not" {
+    try expectParse("bd", .{ .close = .{} });
+    try expectParse("bdelete", .{ .close = .{} });
+    try expectParse("bd!", .{ .close = .{ .force = true } });
+    try std.testing.expectError(error.TooManyArguments, commands.parse("bd 2"));
+    try std.testing.expectError(error.TooManyArguments, commands.parse("bd! x"));
+    try std.testing.expectError(error.UnknownCommand, commands.parse("bdelete!"));
+}
+
 test "commands: a number goes to that line" {
     try expectParse("12", .{ .goto_line = 12 });
     try expectParse(" 1 ", .{ .goto_line = 1 });
