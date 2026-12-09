@@ -449,6 +449,41 @@ changes get `!` and a `BREAKING CHANGE:` footer. The body explains *why*.
 Add no session links or other tool trailers; a `Co-Authored-By:` footer is
 fine.
 
+## Concurrency
+
+One thread, the event loop (`app/loop.zig`), owns the editing state:
+documents, selections, registers, history, buffers and the view. Work
+that would block it (a save, an `:e` load; later searches over large
+files, filters, highlighting) runs on a worker thread, under these rules:
+
+- **Nothing that changes is shared.** A worker starts with an owned copy
+  of what it needs, or a snapshot that never changes while it runs, and
+  never touches the loop's state. `saving.zig` writes a copy of the text
+  taken when the save began; `loading.zig` owns its path and the bytes it
+  reads until the loop takes them.
+- **One answer, through the wake pipe.** A worker finishes by setting its
+  result, then an atomic `finished` flag (release), then writing a byte
+  to the pipe that wakes the loop (`Session.collect` reads the flag with
+  acquire). The loop applies the answer; the worker never does.
+- **Stale answers are dropped.** An answer about a document says which
+  state of it it read, and the loop drops one that no longer applies.
+  Today a save records the history position it wrote (`saving_at` in
+  `edit/document.zig`) and the document is clean only if that position
+  is still current; a general version on every answer comes with the
+  first worker that reads a document the user may edit meanwhile.
+- **Cancelling is an atomic flag** the worker checks between steps; the
+  loop never waits for a worker while keys are coming, except where the
+  user asked for it (`:q` waiting for a save).
+- **No locks in the editing code.** No mutex, condition or lock-free
+  structure under `edit/`, `buffer/` or the pure files of `app/`; if one
+  seems needed, the ownership above is wrong.
+- **Allocators shared across threads are thread-safe** (the process
+  allocator is), and a worker frees what it allocated unless it hands it
+  to the loop with its answer, as a load hands over the bytes it read.
+- **Tests decide the order.** A worker's thread is a detail: when none
+  can be started the work runs on the caller's thread, which tests use;
+  workers are to be injected so tests can run them in a fixed order.
+
 ## Verifying UI changes
 
 Unit tests see `Screen` cells, not the terminal. For anything users see,
