@@ -101,6 +101,8 @@ fn status(ed: *const Editor, buf: []u8) ui.status.Status {
         .line = b.lineOf(cursor) + 1,
         .col = edit.motion.column(b, cursor, ed.options.tab_width) + 1,
         .selections = ed.doc.sels().len,
+        .buffer = ed.buffers.current + 1,
+        .buffers = ed.bufferCount(),
         .pending = ed.keymap.pendingText(buf),
     };
 }

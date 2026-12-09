@@ -299,7 +299,7 @@ test "editing: a mapping that opens a file edits it with its next keys" {
     try h.typeKeys(":map normal Q :e<space>b<ret>d\r");
     try h.send("Q");
     try h.expectText("econd\n");
-    try h.expectRow(2, " NORMAL  b [+]            1:1 ");
+    try h.expectRow(2, " NORMAL  b [+]   buf 2/2  1:1 ");
 }
 
 test "editing: an insert mode mapping leaves insert mode and moves" {

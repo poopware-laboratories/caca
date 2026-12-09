@@ -1,5 +1,6 @@
-//! The status line (mode, file name, modified mark, pending keys,
-//! selection count, cursor position) and the message line below it.
+//! The status line (mode, file name, modified mark, pending keys, buffer
+//! number, selection count, cursor position) and the message line below
+//! it.
 
 const std = @import("std");
 const render = @import("../render.zig");
@@ -20,6 +21,10 @@ pub const Status = struct {
     line: usize,
     col: usize,
     selections: usize,
+    /// The buffer's number among those open, from 1, and how many are
+    /// open; shown only when there are several.
+    buffer: usize = 1,
+    buffers: usize = 1,
     /// Keys typed so far of an unfinished command.
     pending: []const u8 = "",
 };
@@ -35,9 +40,9 @@ pub fn draw(screen: *Screen, y: usize, s: Status, theme: *const Theme) void {
         .prompt => .{ " PROMPT ", theme.mode_prompt },
     };
     _ = screen.text(0, y, badge, badge_style);
-    var buf: [96]u8 = undefined;
+    var buf: [160]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
-    writeRight(s, &w) catch unreachable; // 96 bytes hold the longest right side
+    writeRight(s, &w) catch unreachable; // 160 bytes hold the longest right side
     const right = w.buffered();
     if (screen.width < badge_width + 1 + right.len) return;
     const right_x = screen.width - right.len;
@@ -81,6 +86,7 @@ fn tailFitting(name: []const u8, cols: usize) usize {
 
 fn writeRight(s: Status, w: *std.Io.Writer) std.Io.Writer.Error!void {
     if (s.pending.len > 0) try w.print("{s}  ", .{s.pending});
+    if (s.buffers > 1) try w.print("buf {d}/{d}  ", .{ s.buffer, s.buffers });
     if (s.selections > 1) try w.print("{d} sels  ", .{s.selections});
     try w.print("{d}:{d} ", .{ s.line, s.col });
 }

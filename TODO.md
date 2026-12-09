@@ -36,7 +36,7 @@ built in.
 | Macros | no | yes | yes | yes | yes | no (its manual) |
 | Syntax highlighting | no | yes | yes | yes | yes | yes |
 | Language servers | no | plugin | yes | yes | plugin | yes |
-| Several buffers | partly (`:e`, `:bn`, `:bp`) | yes | yes | yes | yes | yes |
+| Several buffers | partly (`:e`, `:bn`, `:bp`, `:b`, `:bd`) | yes | yes | yes | yes | yes |
 | Splits | no | through its clients | yes | yes | yes | vertical |
 | Mouse | no | yes | yes | yes | yes | yes |
 | System clipboard | no | plugin | yes | yes | yes | yes |
@@ -591,9 +591,14 @@ Safety first, then the biggest daily gains.
         that switch refuse it with a message
   - [x] S: `:e` opens a second buffer; `:bn` and `:bp` switch, refused
         with a message while the current buffer is being saved
-  - [ ] S: `:b <name>` and `:bd`, and the buffer in the status line;
-        `:e` finds an open buffer by the file its path names (`fs/link.zig`),
-        not only by the path as typed (`./a` and `a`)
+  - [x] S: `:b <name>` (a number, a path, or a part of one path) and
+        `:bd`, `:bd!`, closing the current buffer (Vim's manual for the
+        names; the rules in `docs/keys.md`)
+  - [x] S: the buffer in the status line: its number and how many are
+        open, when there are several (`buf 2/3`, before the selections;
+        the name gives way first on a narrow screen)
+  - [ ] S: `:e` and `:b` find an open buffer by the file its path names
+        (`fs/link.zig`), not only by the path as typed (`./a` and `a`)
 - **PR: a flaky test found by CI on 2026-11-15.** The pseudo-terminal
   test "the terminal closing keeps the file and recovers the changes
   beside it" failed once on macOS in ReleaseSafe, without output, and

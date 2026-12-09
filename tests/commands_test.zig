@@ -43,9 +43,10 @@ test "commands: :e opens another file beside the changes, :bp goes back to them"
     try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "b", .data = "second\n" });
     try h.typeKeys("d:e b\r");
     try h.expectText("second\n");
-    try h.expectRow(2, " NORMAL  b                1:1 ");
+    try h.expectRow(2, " NORMAL  b       buf 2/2  1:1 ");
     try h.typeKeys(":bp\r");
     try h.expectText("irst\n");
+    try h.expectRow(2, " NORMAL  a [+]   buf 1/2  1:1 ");
     // Still unsaved, so :q names it from b.
     try h.typeKeys(":bn\r:q\r");
     try h.expectRow(3, "…ed changes; :q! discards them");
@@ -63,7 +64,7 @@ test "commands: keys sent with :e edit the file it opens" {
     // One read: the keys after Enter wait for `b`, not edit `a`.
     try h.send(":e b\rd");
     try h.expectText("econd\n");
-    try h.expectRow(2, " NORMAL  b [+]            1:1 ");
+    try h.expectRow(2, " NORMAL  b [+]   buf 2/2  1:1 ");
 }
 
 test "commands: :e on a named pipe is refused instead of waiting for a writer" {
@@ -89,4 +90,23 @@ test "commands: a write that fails keeps the changes and says why" {
     try expect(h.session.ed.doc.isModified());
     try expect(h.session.ed.message.is_error);
     try h.expectText("x\n");
+}
+
+test "commands: the status line numbers the buffers while several are open" {
+    var h: Harness = undefined;
+    try h.init("a", "first\n", 30, 4);
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "b", .data = "second\n" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "c", .data = "third\n" });
+    try h.expectRow(2, " NORMAL  a                1:1 ");
+    try h.typeKeys(":e b\r");
+    try h.typeKeys(":e c\r");
+    try h.expectRow(2, " NORMAL  c       buf 3/3  1:1 ");
+    try h.typeKeys(":b 1\r");
+    try h.expectRow(2, " NORMAL  a       buf 1/3  1:1 ");
+    // Closing the first makes b the first of two.
+    try h.typeKeys(":bd\r");
+    try h.expectRow(2, " NORMAL  b       buf 1/2  1:1 ");
+    try h.typeKeys(":bd\r");
+    try h.expectRow(2, " NORMAL  c                1:1 ");
 }
