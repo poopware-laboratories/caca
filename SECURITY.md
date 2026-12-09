@@ -73,8 +73,10 @@ it.
   checks cost nothing; they are not turned off.
 - **A hardened allocator.** Release builds use mimalloc with its secure
   mode on (guard pages, randomized allocation, double-free and free-list
-  corruption detection). Debug builds and tests use Zig's leak-checking
-  allocator.
+  corruption detection, pointers passed to `free` validated, its own
+  state sealed read-only after start-up, and its `MIMALLOC_*` environment
+  options ignored but for four that only report or allow huge pages). Debug
+  builds and tests use Zig's leak-checking allocator.
 - **Out of memory is an error, not a crash.** An edit that cannot allocate
   leaves the buffer as it was; the code that handles allocation failure is
   tested by failing each of its allocations in turn.

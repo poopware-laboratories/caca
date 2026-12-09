@@ -9,7 +9,11 @@ const MimallocSecure = enum {
     /// No mitigations; for benchmarking the allocator itself.
     off,
     /// Guard pages around metadata, randomized addresses, double-free and
-    /// free-list corruption detection (`MI_SECURE=4`). The default.
+    /// free-list corruption detection, every pointer passed to `mi_free`
+    /// validated, its process data sealed read-only after start-up and
+    /// its environment options limited to reporting and huge pages
+    /// (`MI_SECURE=4`; its `config.h` adds the last three since v3.7).
+    /// The default.
     on,
     /// `on` plus a guard page after every mimalloc page (`MI_SECURE=5`).
     full,
