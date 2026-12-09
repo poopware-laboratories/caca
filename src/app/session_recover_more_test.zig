@@ -4,6 +4,8 @@
 
 const std = @import("std");
 const Session = @import("session.zig").Session;
+const Recovering = @import("recovering.zig").Recovering;
+const worker = @import("worker.zig");
 const fs = @import("../fs.zig");
 const Change = @import("../buffer.zig").Change;
 
@@ -17,6 +19,9 @@ fn feedKeys(s: *Session, keys: []const u8) !void {
     for (keys) |*b| {
         try s.feed(b[0..1]);
         try s.timeout();
+        // A :recover reads off the loop: its answer is in before the
+        // next key.
+        if (s.recovering != null) s.settle();
     }
 }
 
@@ -108,7 +113,15 @@ test "session recover more: out of memory leaves the text and the journal as the
     var fail_index: usize = 0;
     while (true) : (fail_index += 1) {
         var failing: std.testing.FailingAllocator = .init(gpa, .{ .fail_index = fail_index });
-        s.journals.recover(failing.allocator(), io, s.dir, &s.ed, false);
+        const a = failing.allocator();
+        try expect(s.journals.recover(io, s.dir, &s.ed, false));
+        const job = Recovering.start(a, io, s.dir, "f", s.ed.doc.text(), null, worker.later) catch |e| {
+            try expectEqual(error.OutOfMemory, e);
+            continue;
+        };
+        job.wait();
+        s.journals.replayed(a, io, s.dir, &s.ed, job.take().?);
+        job.destroy();
         if (!failing.has_induced_failure) break;
         // Reading or replaying, whichever ran short.
         try expect(std.mem.endsWith(u8, s.ed.message.text(), "out of memory"));

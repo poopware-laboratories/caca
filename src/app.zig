@@ -7,7 +7,8 @@
 //! (`viewing.zig`) and screen layout (`layout.zig`); a session joining it
 //! to bytes, files and frames (`session.zig`), saving and loading off the
 //! loop (`saving.zig`, `loading.zig`), the crash journal of each buffer
-//! (`journaling.zig`) and recovering unsaved changes on a hang-up
+//! (`journaling.zig`, read back by `:recover` off the loop in
+//! `recovering.zig`) and recovering unsaved changes on a hang-up
 //! (`recovery.zig`); the event loop (`loop.zig`); and editing in
 //! the real terminal (`edit.zig`).
 
@@ -63,11 +64,15 @@ test {
     _ = @import("app/session_journal_save_test.zig");
     _ = @import("app/session_recover_test.zig");
     _ = @import("app/session_recover_more_test.zig");
+    _ = @import("app/session_recover_off_test.zig");
+    _ = @import("app/session_recover_wait_test.zig");
     _ = @import("app/journaling.zig");
     _ = @import("app/worker.zig");
     _ = @import("app/worker_test.zig");
     _ = @import("app/saving_test.zig");
     _ = @import("app/loading_test.zig");
+    _ = @import("app/recovering.zig");
+    _ = @import("app/recovering_test.zig");
     _ = @import("app/load_copy_test.zig");
     _ = @import("app/recovery_test.zig");
     _ = @import("app/recovery_whole_test.zig");

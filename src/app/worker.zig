@@ -1,4 +1,4 @@
-//! How a save or a load is started (see AGENTS.md, "Concurrency"): on a
+//! How a save, a load or a `:recover` is started (see AGENTS.md, "Concurrency"): on a
 //! thread of its own, or, in tests, not at all until the test runs it, so
 //! the order of keys and answers is the test's to choose.
 

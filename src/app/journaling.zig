@@ -7,13 +7,14 @@
 //! that cannot be written is said once and editing goes on, unjournaled
 //! until the next save. A journal an earlier session left is said when
 //! its file is opened and never touched unasked: `:recover` replays it
-//! into the buffer, `:recover!` deletes it (`recover`); until then the
-//! buffer has none of its own. Shell code: it writes files.
+//! into the buffer, read and replayed off the loop (`recover`, then
+//! `replayed`), `:recover!` deletes it; until then the buffer has none
+//! of its own. Shell code: it writes files.
 
 const std = @import("std");
 const fs = @import("../fs.zig");
 const header = @import("../journal.zig").header;
-const replay = @import("../journal.zig").replay;
+const Answer = @import("recovering.zig").Answer;
 const Document = @import("../edit.zig").Document;
 const Editor = @import("editor.zig").Editor;
 const Message = @import("editor.zig").Message;
@@ -188,30 +189,48 @@ pub const Journals = struct {
         self.write(io, dir, e, doc, ed);
     }
 
-    /// `:recover` on the current buffer: replays the journal left beside
-    /// its file as one change, or deletes it unread (`discard`). One
-    /// written against other contents, or not a journal at all, is said
-    /// and left as it is. Once replayed or deleted, the buffer keeps a
-    /// journal of its own again, from the file's text.
-    pub fn recover(self: *Journals, gpa: std.mem.Allocator, io: Io, dir: Dir, ed: *Editor, discard: bool) void {
-        const path = ed.path orelse return;
-        const e = self.find(path) orelse return;
-        if (!e.left) return ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+    /// `:recover` on the current buffer: deletes the journal left beside
+    /// its file unread (`discard`), or says there is none; otherwise
+    /// returns true, and the journal is to be read and replayed off the
+    /// loop (`recovering.zig`), its answer given to `replayed`.
+    pub fn recover(self: *Journals, io: Io, dir: Dir, ed: *Editor, discard: bool) bool {
+        const path = ed.path orelse return false;
+        const e = self.find(path) orelse return false;
+        if (!e.left) {
+            ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+            return false;
+        }
         var buf: [Dir.max_path_bytes]u8 = undefined;
         const where = journalPath(&buf, path);
         if (discard) {
-            if (!deleteLeft(io, dir, ed, where)) return;
+            if (!deleteLeft(io, dir, ed, where)) return false;
             restart(e, &ed.doc);
-            return ed.message.set(false, "\"{f}\" deleted", .{Message.path(where)});
+            ed.message.set(false, "\"{f}\" deleted", .{Message.path(where)});
+            return false;
         }
-        const bytes = fs.journal.read(io, gpa, dir, path, fs.journal.max_journal) catch |err| {
-            return ed.message.set(true, "cannot read \"{f}\": {s}", .{ Message.path(where), fs.describe(err) });
-        } orelse {
-            restart(e, &ed.doc);
-            return ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+        ed.message.set(false, "reading \"{f}\"", .{Message.path(where)});
+        return true;
+    }
+
+    /// What reading and replaying the current buffer's journal found
+    /// (see `recover`), taken from the buffer's text as it is now: the
+    /// replay goes in as one change, the old journal is deleted and the
+    /// buffer keeps one of its own again, from the file's text. One
+    /// written against other contents, or not a journal at all, is said
+    /// and left as it is. Frees a replayed text with `gpa`.
+    pub fn replayed(self: *Journals, gpa: std.mem.Allocator, io: Io, dir: Dir, ed: *Editor, answer: Answer) void {
+        const path = ed.path.?;
+        const e = self.find(path).?;
+        var buf: [Dir.max_path_bytes]u8 = undefined;
+        const where = journalPath(&buf, path);
+        const outcome = switch (answer) {
+            .failed => |err| return ed.message.set(true, "cannot read \"{f}\": {s}", .{ Message.path(where), fs.describe(err) }),
+            .missing => {
+                restart(e, &ed.doc);
+                return ed.message.set(true, "no journal is left beside \"{f}\"", .{Message.path(path)});
+            },
+            .replayed => |r| r catch return ed.outOfMemory(),
         };
-        defer gpa.free(bytes);
-        const outcome = replay.replay(gpa, bytes, ed.doc.text(), fs.max_file) catch return ed.outOfMemory();
         const r = switch (outcome) {
             .not_journal, .other_version, .torn => return ed.message.set(true, "\"{f}\" is not a journal this caca can read; it is left as it is", .{Message.path(where)}),
             .other_text => return ed.message.set(true, "\"{f}\" was written against other contents than \"{f}\" has; it is left as it is", .{ Message.path(where), Message.path(path) }),
