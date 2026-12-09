@@ -1,5 +1,6 @@
 //! Undo history: each edit is a revision holding its change set, the
-//! inverse change set and the selections before and after. Revisions with
+//! text it replaced (from which undo works out the inverse) and the
+//! selections before and after. Revisions with
 //! the same group number (one insert session, say) undo as one step, so
 //! only the first one's selections before and the last one's after are
 //! kept (`History.push`).
@@ -12,20 +13,34 @@ const Selection = @import("selection.zig").Selection;
 pub const Revision = struct {
     group: u64,
     changes: []Change,
-    inverse: []Change,
     /// Empty unless this revision starts its group.
     before: []Selection,
     before_main: usize,
     /// Empty unless this revision is the newest of its group.
     after: []Selection,
     after_main: usize,
-    /// Every changed and removed text, which `changes` and `inverse` point
-    /// into.
+    /// Each change's added text, which `changes` point into, followed by
+    /// the text it removed.
     storage: []u8,
+
+    /// Fills `out` (`changes.len` long) with the change set that takes the
+    /// new text back to the old one.
+    pub fn inverseInto(self: *const Revision, out: []Change) void {
+        std.debug.assert(out.len == self.changes.len);
+        var at: usize = 0;
+        var delta: isize = 0;
+        for (self.changes, out) |c, *i| {
+            at += c.text.len;
+            const removed = self.storage[at..][0 .. c.end - c.start];
+            at += removed.len;
+            const new_start: usize = @intCast(@as(isize, @intCast(c.start)) + delta);
+            i.* = .{ .start = new_start, .end = new_start + c.text.len, .text = removed };
+            delta += @as(isize, @intCast(c.text.len)) - @as(isize, @intCast(removed.len));
+        }
+    }
 
     pub fn deinit(self: *Revision, gpa: std.mem.Allocator) void {
         gpa.free(self.changes);
-        gpa.free(self.inverse);
         gpa.free(self.before);
         gpa.free(self.after);
         gpa.free(self.storage);
@@ -51,29 +66,21 @@ pub fn makeRevision(
     errdefer gpa.free(storage);
     const fwd = try gpa.alloc(Change, changes.len);
     errdefer gpa.free(fwd);
-    const inv = try gpa.alloc(Change, changes.len);
-    errdefer gpa.free(inv);
     const b = try gpa.dupe(Selection, before);
     errdefer gpa.free(b);
     const a = try gpa.dupe(Selection, after);
     var at: usize = 0;
-    var delta: isize = 0;
-    for (changes, fwd, inv) |c, *f, *i| {
+    for (changes, fwd) |c, *f| {
         const added = storage[at..][0..c.text.len];
         @memcpy(added, c.text);
         at += added.len;
-        const removed = storage[at..][0 .. c.end - c.start];
-        @memcpy(removed, old[c.start..c.end]);
-        at += removed.len;
+        @memcpy(storage[at..][0 .. c.end - c.start], old[c.start..c.end]);
+        at += c.end - c.start;
         f.* = .{ .start = c.start, .end = c.end, .text = added };
-        const new_start: usize = @intCast(@as(isize, @intCast(c.start)) + delta);
-        i.* = .{ .start = new_start, .end = new_start + added.len, .text = removed };
-        delta += @as(isize, @intCast(added.len)) - @as(isize, @intCast(removed.len));
     }
     return .{
         .group = group,
         .changes = fwd,
-        .inverse = inv,
         .before = b,
         .before_main = before_main,
         .after = a,

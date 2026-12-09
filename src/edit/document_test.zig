@@ -71,6 +71,40 @@ test "document: a session undoes as one step" {
     try expectEqual(4, doc.primary().cursor);
 }
 
+test "document: a session that grows and shrinks the text at two places undoes and redoes whole" {
+    var doc: Document = try .init(gpa, "one two\nthree four\n");
+    defer doc.deinit();
+    try doc.select(&.{ .at(0), .at(8) }, 1);
+    doc.beginSession();
+    try doc.edit(&.{
+        .{ .start = 0, .end = 3, .text = "1" },
+        .{ .start = 8, .end = 13, .text = "33333" },
+    }, &.{ .at(1), .at(11) }, 1);
+    try doc.edit(&.{
+        .{ .start = 1, .end = 1, .text = "st" },
+        .{ .start = 11, .end = 16, .text = "" },
+    }, &.{ .at(3), .at(13) }, 1);
+    try doc.edit(&.{
+        .{ .start = 0, .end = 0, .text = ">" },
+        .{ .start = 13, .end = 13, .text = "<" },
+    }, &.{ .at(4), .at(14) }, 1);
+    doc.endSession();
+    try expectEqualStrings(">1st two\n33333<\n", doc.text());
+    try std.testing.expect(try doc.undo());
+    try expectEqualStrings("one two\nthree four\n", doc.text());
+    try expectEqual(2, doc.sels().len);
+    try expectEqual(0, doc.sels()[0].cursor);
+    try expectEqual(8, doc.sels()[1].cursor);
+    try expectEqual(1, doc.selections.main);
+    try std.testing.expect(try doc.redo());
+    try expectEqualStrings(">1st two\n33333<\n", doc.text());
+    try expectEqual(4, doc.sels()[0].cursor);
+    try expectEqual(14, doc.sels()[1].cursor);
+    try std.testing.expect(try doc.undo());
+    try expectEqualStrings("one two\nthree four\n", doc.text());
+    try std.testing.expect(!try doc.undo());
+}
+
 test "document: a new edit drops what could be redone" {
     var doc: Document = try .init(gpa, "a\n");
     defer doc.deinit();

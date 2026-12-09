@@ -125,7 +125,17 @@ pub const Document = struct {
         try self.selections.list.ensureTotalCapacity(self.gpa, revs[0].before.len);
         const sets = try self.gpa.alloc([]const Change, revs.len);
         defer self.gpa.free(sets);
-        for (sets, 0..) |*set, i| set.* = revs[revs.len - 1 - i].inverse;
+        var count: usize = 0;
+        for (revs) |r| count += r.changes.len;
+        const inverses = try self.gpa.alloc(Change, count);
+        defer self.gpa.free(inverses);
+        var rest = inverses;
+        for (sets, 0..) |*set, i| {
+            const r = &revs[revs.len - 1 - i];
+            set.* = rest[0..r.changes.len];
+            r.inverseInto(rest[0..r.changes.len]);
+            rest = rest[r.changes.len..];
+        }
         try self.buffer.applySets(sets);
         self.history.done -= revs.len;
         self.selections.setAssumeCapacity(self.text(), revs[0].before, revs[0].before_main);

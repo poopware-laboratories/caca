@@ -77,7 +77,7 @@ built in.
 | Key hints and a command palette | Kakoune and Helix (hints), flow (both) | Phase 2: key hints; Phase 4: command palette |
 | System clipboard, clipboard history | Helix, Neovim, Vim, flow (history) | Phase 2: system clipboard |
 | Files past 256 MiB | all five ("Measured") | Phase 2: large files |
-| Less memory (selections, large files) | Kakoune with 10,000 selections; Helix and Vim on 100 MiB ("Measured") | Phase 2: memory |
+| Less memory on large files | Helix and Vim on 100 MiB ("Measured") | Phase 2: memory |
 | A key answered faster, 100 MiB opened faster | Vim (keys), Helix (100 MiB) ("Measured") | Phase 2: speed |
 | Smart-case search | Helix, Neovim, Vim, flow | Phase 2: smart-case search |
 | Paragraph reflow | Helix, Neovim, Vim, flow | Phase 2: reflow |
@@ -136,9 +136,9 @@ aim is a table with no row caca loses to any of them. caca is
 fastest to start, to open small files and long lines, and with 10,000
 selections. It is behind in these rows, each an item below:
 
-- memory against Kakoune with 10,000 selections (17.8 MiB to 16.6 since
-  undo history keeps fewer selections), and on 100 MiB against Helix and
-  Vim (Phase 2: memory);
+- memory on 100 MiB against Helix and Vim (Phase 2: memory; with
+  10,000 selections caca now holds 14.3 MiB to Kakoune's 16.6, since
+  undo history keeps fewer selections and no inverse change sets);
 - a key answered in 0.62 ms to Vim's 0.40, and 100 MiB opened in 108 ms
   to Helix's 105 (Phase 2: speed);
 - files past `max_file` (256 MiB), which all five open (Phase 2: large
@@ -665,8 +665,8 @@ Safety first, then the biggest daily gains.
   misses all 100 MB in 129 ms.
   - [ ] M: `/`, `?`, `s`, `S` and `Alt-k` run on their own thread
   - [ ] S: `Esc` cancels them; raise the step bound
-- **PR: memory.** Kakoune uses less memory with 10,000 selections; Helix
-  and Vim on 100 MiB ("Measured").
+- **PR: memory.** Helix and Vim use less memory on 100 MiB
+  ("Measured").
   - [x] S: startup: 11.2 MiB went mostly to mimalloc's reservations;
         mimalloc v3.7.2 starts in 3.2 MiB, under Kakoune's 6.7, and holds
         1 MiB in 5.0 and a 10 MiB line in 23.3 (the note under
@@ -677,10 +677,10 @@ Safety first, then the biggest daily gains.
         selections before and after (32 bytes each a selection). A group
         now keeps only the selections at its edges, the only ones undo
         and redo restore: 17.8 MiB, measured with `zig build compare`
-  - [ ] S: selections: the 0.65 MB a key typed at 10,000 selections still
-        keeps is its change set and the inverse; work the inverse out when
-        undoing instead of storing it, which should bring 17.8 MiB under
-        Kakoune's 16.6
+  - [x] S: selections: the 0.65 MB a key typed at 10,000 selections still
+        kept was its change set and the inverse; undo now works the
+        inverse out from the change set and the text it replaced: 14.3
+        MiB, under Kakoune's 16.6, measured with `zig build compare`
   - [ ] S: files: 100 MiB held in 219 MiB, to Helix's and Vim's 135 (no
         second copy of the text, a smaller line index)
 - **PR: speed.** The rows of "Measured" another editor wins on time.
