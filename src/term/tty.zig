@@ -48,8 +48,10 @@ pub const Tty = struct {
     wake: [2]fd_t,
 
     /// Puts the terminal on `in` into raw mode, writes `modes.enter` to
-    /// `out`, and starts watching for resizes. `restore` undoes all of it.
-    /// One `Tty` is open at a time.
+    /// `out`, and starts watching for resizes and the signals that would
+    /// end or stop the process. `restore` undoes all of it but the end
+    /// signals, which `releaseSignals` gives back. One `Tty` is open at a
+    /// time.
     pub fn open(in: fd_t, out: fd_t) OpenError!Tty {
         const original = try attr.get(in);
         var wake: [2]fd_t = undefined;
@@ -68,8 +70,9 @@ pub const Tty = struct {
         return self;
     }
 
-    /// Puts the terminal back as `open` found it. Safe to call again, and
-    /// from the panic handler.
+    /// Puts the terminal back as `open` found it, the end signals still
+    /// caught (see `releaseSignals`). Safe to call again, and from the
+    /// panic handler.
     pub fn restore(self: *Tty) void {
         if (active == null) return;
         active = null;
@@ -221,13 +224,31 @@ fn onContinue(sig: posix.SIG) callconv(.c) void {
     onResize(sig);
 }
 
+/// The signals of an open terminal. `restore` stops watching only those
+/// that need the terminal; the ones that would end the process
+/// (`watchEnd`) stay caught until `releaseSignals`.
 fn watchSignals(on: bool) void {
     watch(posix.SIG.WINCH, if (on) onResize else posix.SIG.DFL);
-    watch(posix.SIG.HUP, if (on) onHangUp else posix.SIG.DFL);
-    watch(posix.SIG.TERM, if (on) onHangUp else posix.SIG.DFL);
     watch(posix.SIG.TSTP, if (on) onStop else posix.SIG.DFL);
     watch(posix.SIG.CONT, if (on) onContinue else posix.SIG.DFL);
+    if (on) watchEnd(true);
+}
+
+/// SIGHUP and SIGTERM set a flag, and a write past the file size limit
+/// fails, instead of ending the process.
+fn watchEnd(on: bool) void {
+    watch(posix.SIG.HUP, if (on) onHangUp else posix.SIG.DFL);
+    watch(posix.SIG.TERM, if (on) onHangUp else posix.SIG.DFL);
     watch(posix.SIG.XFSZ, if (on) posix.SIG.IGN else posix.SIG.DFL);
+}
+
+/// Lets SIGHUP, SIGTERM and SIGXFSZ end the process again, as they did
+/// before the first `open`. Call it once the unsaved changes are written
+/// out: until then a hang-up that comes late (a shell passes its own on
+/// to its jobs, after the kernel's) would end the process halfway
+/// through a recovery file. Safe to call again.
+pub fn releaseSignals() void {
+    watchEnd(false);
 }
 
 fn watch(sig: posix.SIG, handler: ?posix.Sigaction.handler_fn) void {

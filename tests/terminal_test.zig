@@ -142,7 +142,41 @@ const Run = struct {
     fn sawCount(self: *const Run, needle: []const u8) usize {
         return std.mem.count(u8, self.seen.items, needle);
     }
+
+    /// Fails unless `name` still holds `kept`, its recovery file
+    /// `recovered` holds `changed` and the editor said where it went.
+    /// A failure prints all it saw: these run where no debugger is.
+    fn expectRecovered(self: *const Run, name: []const u8, kept: []const u8, recovered: []const u8, changed: []const u8) !void {
+        var a: [64]u8 = undefined;
+        var b: [64]u8 = undefined;
+        const on_disk = self.tmp.dir.readFile(io, name, &a);
+        const in_recovery = self.tmp.dir.readFile(io, recovered, &b);
+        const said = std.mem.indexOf(u8, self.err.buffered(), "unsaved changes written to") != null;
+        const file_ok = if (on_disk) |t| std.mem.eql(u8, t, kept) else |_| false;
+        const recovery_ok = if (in_recovery) |t| std.mem.eql(u8, t, changed) else |_| false;
+        if (file_ok and recovery_ok and said) return;
+        std.debug.print(
+            \\recovery failed: exit {t}, signals {s}
+            \\  file: "{s}"
+            \\  recovery file: "{s}"
+            \\  editor said: "{s}"
+            \\
+        , .{ self.code, if (handles(posix.SIG.HUP)) "still caught" else "released", shown(on_disk), shown(in_recovery), self.err.buffered() });
+        return error.TestUnexpectedResult;
+    }
 };
+
+/// A file's text as read, or why it could not be.
+fn shown(read: anyerror![]u8) []const u8 {
+    return read catch |e| @errorName(e);
+}
+
+/// Whether `sig` has a handler (rather than its default action).
+fn handles(sig: posix.SIG) bool {
+    var old: posix.Sigaction = undefined;
+    posix.sigaction(sig, null, &old);
+    return old.handler.handler != posix.SIG.DFL;
+}
 
 test "terminal: edit a file, write it and quit, leaving the terminal as it was" {
     if (builtin.target.os.tag == .windows) return error.SkipZigTest;
@@ -230,10 +264,12 @@ test "terminal: the terminal closing keeps the file and recovers the changes bes
     r.hangUp();
     r.thread.?.join();
     r.thread = null;
-    var buf: [64]u8 = undefined;
-    try expectEqualStrings("safe\n", try r.tmp.dir.readFile(io, "keep", &buf));
-    try expectEqualStrings("xsafe\n", try r.tmp.dir.readFile(io, "keep.recovered", &buf));
-    try expect(std.mem.indexOf(u8, r.err.buffered(), "unsaved changes written to \"keep.recovered\"") != null);
+    try r.expectRecovered("keep", "safe\n", "keep.recovered", "xsafe\n");
+    try expect(std.mem.indexOf(u8, r.err.buffered(), "\"keep.recovered\"") != null);
+    // Only now may a hang-up end the process: it did not while the
+    // recovery file was being written.
+    try expect(!handles(posix.SIG.HUP));
+    try expect(!handles(posix.SIG.TERM));
 }
 
 test "terminal: being asked to end (SIGTERM) restores the terminal and recovers the changes" {
@@ -251,10 +287,8 @@ test "terminal: being asked to end (SIGTERM) restores the terminal and recovers 
     // Sent to the whole process, as `kill` does; the editor's handler takes it.
     try posix.raise(.TERM);
     try expectEqual(.ok, try r.finish());
-    var buf: [64]u8 = undefined;
-    try expectEqualStrings("safe\n", try r.tmp.dir.readFile(io, "keep", &buf));
-    try expectEqualStrings("xsafe\n", try r.tmp.dir.readFile(io, "keep.recovered", &buf));
-    try expect(std.mem.indexOf(u8, r.err.buffered(), "unsaved changes written to \"keep.recovered\"") != null);
+    try r.expectRecovered("keep", "safe\n", "keep.recovered", "xsafe\n");
+    try expect(!handles(posix.SIG.TERM));
     // The terminal is as it was: the modes left, the settings back.
     try expect(std.mem.endsWith(u8, r.seen.items, modes.leave));
     const after = try caca.term.attr.get(r.slave);
