@@ -13,6 +13,11 @@ const term = @import("../term.zig");
 const supervise = @import("supervise.zig");
 
 const posix = std.posix;
+const builtin = @import("builtin");
+
+/// Whether the editor is hung up on when its parent dies (`start`):
+/// Linux asks for it (`PR_SET_PDEATHSIG`); elsewhere it is a TODO.md item.
+pub const follows_parent = builtin.target.os.tag == .linux;
 
 pub const Parent = struct {
     child: posix.pid_t,
@@ -59,7 +64,9 @@ pub const Parent = struct {
 /// terminal or no fork, where the editor runs unsupervised.
 pub fn start(in: posix.fd_t, out: posix.fd_t) ?Parent {
     const settings = term.attr.get(in) catch return null;
+    const parent = std.c.getpid();
     const pid = std.c.fork();
+    if (pid == 0) followParent(parent);
     if (pid <= 0) return null;
     child.store(pid, .release);
     forward(true);
@@ -71,6 +78,16 @@ pub fn start(in: posix.fd_t, out: posix.fd_t) ?Parent {
 pub fn stopHere(pid: posix.pid_t) void {
     _ = std.c.raise(.STOP);
     _ = std.c.kill(pid, .CONT);
+}
+
+/// In the editor: a hang-up once the parent `pid` dies, so a killed parent
+/// does not leave it running beside the shell's prompt; it writes its
+/// recovery files and ends, as when the terminal goes. A parent already
+/// gone before the request is a hang-up now.
+pub fn followParent(pid: posix.pid_t) void {
+    if (!follows_parent) return;
+    _ = std.c.prctl(@backingInt(std.os.linux.PR.SET_PDEATHSIG), @as(c_int, @backingInt(posix.SIG.HUP)));
+    if (std.c.getppid() != pid) _ = std.c.raise(.HUP);
 }
 
 var child: std.atomic.Value(posix.pid_t) = .init(0);

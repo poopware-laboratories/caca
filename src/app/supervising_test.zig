@@ -262,3 +262,63 @@ test "supervising: stopping here stops this process, and once continued continue
     try expect(posix.W.IFEXITED(@bitCast(status)));
     try expectEqual(7, posix.W.EXITSTATUS(@bitCast(status)));
 }
+
+test "supervising: an editor whose parent is killed is hung up on, and ends" {
+    if (!supervising.follows_parent) return error.SkipZigTest;
+    const pty: Pty = try .open();
+    defer pty.close();
+    // Held open by the editor alone once the parent is gone: its end
+    // closes it.
+    var fds: [2]posix.fd_t = undefined;
+    try expectEqual(0, std.c.pipe(&fds));
+    defer _ = std.c.close(fds[0]);
+    const parent = std.c.fork();
+    if (parent == 0) {
+        _ = std.c.close(fds[0]);
+        _ = supervising.start(pty.slave, pty.slave) orelse {
+            // The editor, waiting for nothing.
+            while (true) _ = pause();
+        };
+        _ = std.c.write(fds[1], "s", 1);
+        while (true) _ = pause();
+    }
+    try expect(parent > 0);
+    _ = std.c.close(fds[1]);
+    var byte: [1]u8 = undefined;
+    try expectEqual(1, std.c.read(fds[0], &byte, 1));
+    _ = std.c.kill(parent, .KILL);
+    var status: c_int = 0;
+    _ = std.c.waitpid(parent, &status, 0);
+    var pfd = [_]posix.pollfd{.{ .fd = fds[0], .events = posix.POLL.IN, .revents = 0 }};
+    try expectEqual(1, std.c.poll(&pfd, 1, 5000));
+    try expectEqual(0, std.c.read(fds[0], &byte, 1));
+}
+
+/// Runs `followParent(pid)` in a child of this process, then ends it with
+/// 0; returns the child's wait status.
+fn followInChild(pid: posix.pid_t) !u32 {
+    const editor = std.c.fork();
+    if (editor == 0) {
+        supervising.followParent(if (pid == 0) std.c.getppid() else pid);
+        std.c._exit(0);
+    }
+    try expect(editor > 0);
+    var status: c_int = 0;
+    _ = std.c.waitpid(editor, &status, 0);
+    return @bitCast(status);
+}
+
+test "supervising: an editor whose parent went before it asked is hung up on at once" {
+    if (!supervising.follows_parent) return error.SkipZigTest;
+    // Not its parent: as if the parent had died and the editor been
+    // given another.
+    const status = try followInChild(1);
+    try expect(posix.W.IFSIGNALED(status));
+    try expectEqual(posix.SIG.HUP, posix.W.TERMSIG(status));
+}
+
+test "supervising: an editor whose parent lives goes on" {
+    const status = try followInChild(0);
+    try expect(posix.W.IFEXITED(status));
+    try expectEqual(0, posix.W.EXITSTATUS(status));
+}

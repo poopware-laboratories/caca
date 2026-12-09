@@ -141,6 +141,9 @@ its roadmap item, and not reported again.
      naming the file's journal, and `$?` must be 137. Ctrl-z, and
      `kill -TSTP` or `kill -TERM` sent to the parent, must suspend or
      end the editor as they do without one.
+   - `kill -9` the parent instead, with unsaved changes: on Linux the
+     editor must not go on beside the shell's prompt; it ends at once,
+     its changes in `<file>.recovered` and the terminal cooked again.
    - Edit a file, then `kill -9` the editor: its journal
      (`.<file>.journal`, owner-only) must be beside it, holding every
      change since it was read. After `:w` it must be gone until
