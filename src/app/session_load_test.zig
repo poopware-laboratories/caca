@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const Session = @import("session.zig").Session;
+const worker = @import("worker.zig");
 
 const io = std.testing.io;
 const gpa = std.testing.allocator;
@@ -159,12 +160,15 @@ test "session: a paste that cannot be copied during a load is dropped, and it sa
     var failing: std.testing.FailingAllocator = .init(gpa, .{});
     var s: Session = try .init(failing.allocator(), io, tmp.dir, "f", 20, 5);
     defer s.deinit();
+    // The failing allocator is not safe to share with a thread: the load
+    // runs here, when the test says.
+    s.start_worker = worker.later;
     // A first paste held grows every buffer, so the second one's copy is
     // the next allocation.
     try s.feed(":e g\ri\x1b[200~ab\x1b[201~");
     try s.timeout();
     try s.feed("\x1b[200~cd\x1b[201~");
-    try waitLoad(&s);
+    s.loading.?.runNow();
     failing.fail_index = failing.alloc_index;
     try s.timeout();
     failing.fail_index = std.math.maxInt(usize);

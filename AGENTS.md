@@ -49,7 +49,9 @@ Build options: `-Doptimize=debug|safe|fast|small` (Zig 0.17 names; the old
 `kak`, `hx`, `nvim`, `vim`, `flow`, each `name=path` when not on `PATH`),
 `-Dlto=none|full|thin`
 and `-Demit-relocs=true` (link-time optimization, and the relocations
-`llvm-bolt` needs; the `Makefile` sets both).
+`llvm-bolt` needs; the `Makefile` sets both), and `-Dsanitize-thread=true`
+(every module built with the thread sanitizer, as the `tsan` CI job runs
+the tests).
 
 - **Toolchain:** Zig 0.17.1, pinned by `minimum_zig_version` in
   `build.zig.zon`. Use exactly that version; Zig's standard library changes
@@ -79,8 +81,10 @@ and `-Demit-relocs=true` (link-time optimization, and the relocations
   `aarch64-linux-musl` under qemu, with ReleaseSafe again at
   `-Dmimalloc-secure=off`; a ReleaseSafe build of every supported target, with
   `zig build compare-build` (the comparison driver, compiled but not run);
-  and a benchmark smoke run. Test runs pass `--test-timeout 3m`, each test
-  step stops at 15 minutes and each test job at 45. On a pull request the
+  a benchmark smoke run; and the tests built with the thread sanitizer
+  (`tsan`, Linux, Debug), which fails on any data race. Test runs pass
+  `--test-timeout 3m` (5m under the sanitizer), each test step stops at
+  15 minutes (30 under the sanitizer) and each test job at 45. On a pull request the
   `ratio` job counts the 3:1 rule over its diff. The `ci` job starts with
   them, waits for every one (`.github/scripts/gate.sh`) and passes only
   when each passed or was skipped by its own condition, and `title.yml` checks that a pull
@@ -482,6 +486,9 @@ files, filters, highlighting) runs on a worker thread, under these rules:
 - **Allocators shared across threads are thread-safe** (the process
   allocator is), and a worker frees what it allocated unless it hands it
   to the loop with its answer, as a load hands over the bytes it read.
+- **Races fail CI.** The `tsan` job runs every test with the thread
+  sanitizer. A test that shares a non-thread-safe allocator (a
+  `FailingAllocator`) with a session runs its workers with `later`.
 - **Tests decide the order.** A worker's thread is a detail. `Session`
   starts workers through `start_worker` (`app/worker.zig`): `onThread`
   gives each its own thread (the caller's when none can be started),
