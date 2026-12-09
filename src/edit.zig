@@ -1,5 +1,6 @@
 //! Editing: selections (`edit/selection.zig`), the document they live in
-//! with its undo history (`edit/document.zig`, `edit/history.zig`), the
+//! with its undo history (`edit/document.zig`, `edit/history.zig`) and
+//! the change sets it applied, kept for the journal (`edit/applied.zig`), the
 //! selection changes (`edit/motion.zig`, `edit/object.zig`,
 //! `edit/selecting.zig` with its moves in `edit/moving.zig`,
 //! `edit/search.zig`, counted by `edit/repeat.zig`),
@@ -52,4 +53,5 @@ test {
     _ = document;
     _ = @import("edit/selection_test.zig");
     _ = @import("edit/document_test.zig");
+    _ = @import("edit/applied_test.zig");
 }

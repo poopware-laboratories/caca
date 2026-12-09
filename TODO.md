@@ -680,6 +680,10 @@ Safety first, then the biggest daily gains.
           change set appended and synced, refused whole past
           `max_journal` (1 GiB), nothing written after a refusal or a
           failed write; removed, or closed and kept
+    - [x] S: a document keeps the change sets applied to it, when asked
+          (`edit/applied.zig`, `Document.keepApplied`): edits, undos as
+          their inverses and redos, in order, so replaying them gives its
+          text; out of memory loses the sets, never the edit
     - [ ] S: the editor keeps one per document: created on the first
           change, appended to on every change set (undo and redo
           included), started again from the saved text on a save, and
