@@ -670,8 +670,10 @@ Safety first, then the biggest daily gains.
     - [x] S: one change set as a record (`journal/record.zig`), with a
           CRC-32; a record cut short, damaged or out of order is torn,
           checked against the bytes present before allocating
-    - [ ] S: the journal's header: what the text it starts from was (its
+    - [x] S: the journal's header: what the text it starts from was (its
           length and a hash), so a replay knows the file it applies to
+          (`journal/header.zig`: a versioned magic, the length, XxHash64
+          and a CRC-32; another version is said, never misread)
     - [ ] S: the journal file beside the document, created on the first
           change, appended to on every change set (undo and redo
           included), synced, bounded, and removed on a save or a clean
