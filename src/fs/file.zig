@@ -30,7 +30,10 @@ pub fn fitName(name: []const u8, room: usize) []const u8 {
     return name[0..keep];
 }
 
-pub const LoadError = Dir.ReadFileAllocError || Dir.StatFileError || error{ FileTooBig, NotAFile, NoDirectory };
+pub const LoadError = Dir.ReadFileAllocError || Dir.StatFileError || error{ FileTooBig, NotAFile, NoDirectory, Stopped };
+
+/// How many bytes `loadUntil` reads between looks at its stop flag.
+pub const load_step = 1 << 20;
 
 /// The contents of `path`, or null when it does not exist (a new file);
 /// `error.NoDirectory` when the directory it would be saved in does not
@@ -39,6 +42,13 @@ pub const LoadError = Dir.ReadFileAllocError || Dir.StatFileError || error{ File
 /// and sockets, whose reads may wait or never end, with `error.NotAFile`.
 /// Caller owns the returned slice.
 pub fn load(io: Io, gpa: std.mem.Allocator, dir: Dir, path: []const u8, limit: usize) LoadError!?[]u8 {
+    return loadUntil(io, gpa, dir, path, limit, &.init(false));
+}
+
+/// As `load`, read `load_step` bytes at a time, failing with
+/// `error.Stopped` once `stop` is set: a slow read ends early when
+/// nobody wants it any more.
+pub fn loadUntil(io: Io, gpa: std.mem.Allocator, dir: Dir, path: []const u8, limit: usize, stop: *const std.atomic.Value(bool)) LoadError!?[]u8 {
     try checkNames(path);
     const st = dir.statFile(io, path, .{}) catch |e| switch (e) {
         // A path through a file is not found on macOS, and not a
@@ -47,11 +57,29 @@ pub fn load(io: Io, gpa: std.mem.Allocator, dir: Dir, path: []const u8, limit: u
         else => return e,
     };
     if (st.kind != .file and st.kind != .directory) return error.NotAFile;
-    return dir.readFileAlloc(io, path, gpa, .limited(limit +| 1)) catch |e| switch (e) {
-        error.FileNotFound => null,
-        error.StreamTooLong => error.FileTooBig,
-        else => e,
+    var f = dir.openFile(io, path, .{ .allow_directory = true }) catch |e| switch (e) {
+        error.FileNotFound => return null,
+        else => return e,
     };
+    defer f.close(io);
+    var reader = f.reader(io, &.{});
+    var text: std.ArrayList(u8) = .empty;
+    errdefer text.deinit(gpa);
+    // One byte past the limit says the file is over it.
+    const most = limit +| 1;
+    while (true) {
+        if (stop.load(.acquire)) return error.Stopped;
+        const step = @min(load_step, most - text.items.len);
+        reader.interface.appendRemaining(gpa, &text, .limited(step)) catch |e| switch (e) {
+            error.StreamTooLong => {
+                if (text.items.len == most) return error.FileTooBig;
+                continue;
+            },
+            error.ReadFailed => return reader.err.?,
+            error.OutOfMemory => |other| return other,
+        };
+        return try text.toOwnedSlice(gpa);
+    }
 }
 
 /// Whether the directory `path` names its file in exists.

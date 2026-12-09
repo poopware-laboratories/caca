@@ -92,3 +92,53 @@ test "session worker: running a job twice runs it once" {
     try s.collect();
     try expectEqualStrings("\"f\" written, 1 line", s.ed.message.text());
 }
+
+test "session worker: a hang-up during a load writes the recovery without reading the file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "b", .data = "second\n" });
+    var s: Session = try .init(gpa, io, tmp.dir, "a", 20, 5);
+    defer s.deinit();
+    s.start_worker = worker.later;
+    try feedKeys(&s, "ix\x1b:e b\r");
+    const job = s.loading.?;
+    try feedKeys(&s, "d");
+    var buf: [@import("recovery.zig").max_name]u8 = undefined;
+    const got = s.recover(0, &buf);
+    try expectEqualStrings("a.recovered", got.written);
+    // The load was dropped, not read: nothing is waited for or opened,
+    // and the keys held for it are gone.
+    try expect(job.cancelled.load(.acquire));
+    try expectEqual(null, s.loading);
+    try expectEqual(1, s.ed.bufferCount());
+    try expectEqualStrings("x\n", s.ed.doc.text());
+    try expectEqualStrings("reading \"b\"", s.ed.message.text());
+    try expect(!s.waiting());
+}
+
+test "session worker: closing with a load not yet run drops it unread" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "b", .data = "second\n" });
+    var s: Session = try .init(gpa, io, tmp.dir, "a", 20, 5);
+    s.start_worker = worker.later;
+    try feedKeys(&s, ":e b\r");
+    try feedKeys(&s, "d\x1b");
+    // The testing allocator fails the test on a leak: the job, its path
+    // and the held keys are all freed.
+    s.deinit();
+}
+
+test "session worker: closing with a load read but not yet reported frees what it read" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "b", .data = "second\n" });
+    var s: Session = try .init(gpa, io, tmp.dir, "a", 20, 5);
+    s.start_worker = worker.later;
+    try feedKeys(&s, ":e b\r");
+    const job = s.loading.?;
+    job.runNow();
+    try expect(job.isFinished());
+    // Cancelling now keeps the bytes read; closing must free them.
+    s.deinit();
+}

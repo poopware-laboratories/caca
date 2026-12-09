@@ -22,6 +22,9 @@ pub const Loading = struct {
     /// `result`.
     disk: fs.disk.Disk = .unknown,
     finished: std.atomic.Value(bool) = .init(false),
+    /// Set by `cancel`: the read stops at its next step (see
+    /// `fs.loadUntil`).
+    cancelled: std.atomic.Value(bool) = .init(false),
     /// Set by whoever runs the work, before running it, so it runs once.
     started: std.atomic.Value(bool) = .init(false),
     thread: ?std.Thread = null,
@@ -61,7 +64,7 @@ pub const Loading = struct {
 
     fn run(self: *Loading) void {
         self.disk = stamp(self.io, self.dir, self.path);
-        self.result = fs.load(self.io, self.gpa, self.dir, self.path, self.limit);
+        self.result = fs.file.loadUntil(self.io, self.gpa, self.dir, self.path, self.limit, &self.cancelled);
         self.finished.store(true, .release);
         // A full pipe already holds a wakeup.
         if (self.notify) |fd| _ = std.c.write(fd, "l", 1);
@@ -73,6 +76,13 @@ pub const Loading = struct {
     /// are not checked; the load says why.
     pub fn stamp(io: std.Io, dir: std.Io.Dir, path: []const u8) fs.disk.Disk {
         return fs.disk.read(io, dir, path) catch .unknown;
+    }
+
+    /// Asks the read to stop, from any thread: nobody wants the file any
+    /// more. A load not yet over finishes with `error.Stopped`, soon; one
+    /// over keeps its result. `wait` for it all the same.
+    pub fn cancel(self: *Loading) void {
+        self.cancelled.store(true, .release);
     }
 
     /// Whether the load is over, so `wait` returns at once.

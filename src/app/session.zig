@@ -93,6 +93,7 @@ pub const Session = struct {
     /// Waits for a save or load in flight first: closing never drops a
     /// save.
     pub fn deinit(self: *Session) void {
+        self.dropLoad();
         self.settle();
         self.clearHeld();
         self.held.deinit(self.gpa);
@@ -118,10 +119,13 @@ pub const Session = struct {
 
     /// Writes buffer `index`'s unsaved changes to a recovery file (see
     /// `recovery.zig`) in its file's form, once a save in flight is over;
-    /// for a terminal that went away. Without the memory for that, the
+    /// for a terminal that went away. A load in flight is stopped and
+    /// dropped, with the keys held for it: the changes are not kept
+    /// waiting for a slow read. Without the memory for that, the
     /// text is written as it is, with `\n` line ends: the changes matter
     /// more.
     pub fn recover(self: *Session, index: usize, buf: *[recovery.max_name]u8) Recovery {
+        self.dropLoad();
         self.settle();
         const b = self.ed.buffer(index);
         if (!b.doc.isModified()) return .none;
@@ -295,6 +299,17 @@ pub const Session = struct {
     pub fn settle(self: *Session) void {
         if (self.saving) |job| self.report(job);
         if (self.loading) |job| self.reportLoad(job);
+    }
+
+    /// Stops the load in flight, if any, and forgets it and the keys held
+    /// for it, unreported: nobody is there to use them.
+    fn dropLoad(self: *Session) void {
+        const job = self.loading orelse return;
+        job.cancel();
+        job.wait();
+        self.loading = null;
+        job.destroy();
+        self.clearHeld();
     }
 
     fn reportLoad(self: *Session, job: *Loading) void {

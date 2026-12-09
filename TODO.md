@@ -654,8 +654,11 @@ Safety first, then the biggest daily gains.
         runner it is given, so tests run each worker when they choose
         (before, during and after keys) instead of on a thread
         (`start_worker`, `worker.later`, `runNow`)
-  - [ ] S: a cancel flag on `Loading`, set when the buffer it is for is
-        closed or the editor quits, so a slow read stops early
+  - [x] S: a cancel flag on `Loading`, set when the editor quits or
+        hangs up, so a slow read stops early and the recovery files are
+        not kept waiting for it (`Loading.cancel`, `fs.loadUntil` reading
+        in steps of `load_step`); no buffer can be closed during a load,
+        since the keys typed meanwhile are held for it
   - [ ] S: a CI job running the tests with the thread sanitizer
         (Linux), shown once by hand to catch a deliberate race
   - [ ] M: a crash journal: every change set appended, bounded, to a
