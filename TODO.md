@@ -674,10 +674,17 @@ Safety first, then the biggest daily gains.
           length and a hash), so a replay knows the file it applies to
           (`journal/header.zig`: a versioned magic, the length, XxHash64
           and a CRC-32; another version is said, never misread)
-    - [ ] S: the journal file beside the document, created on the first
+    - [x] S: the journal file beside the document (`fs/journal.zig`):
+          hidden and named after it (`.notes.txt.journal`), created
+          exclusive and owner-only, never over one a crash left; each
+          change set appended and synced, refused whole past
+          `max_journal` (1 GiB), nothing written after a refusal or a
+          failed write; removed, or closed and kept
+    - [ ] S: the editor keeps one per document: created on the first
           change, appended to on every change set (undo and redo
-          included), synced, bounded, and removed on a save or a clean
-          quit
+          included), started again from the saved text on a save, and
+          removed on a clean quit or a close; a journal it cannot
+          create or that fills up is said once, and editing goes on
   - [ ] M: opening a file that has a journal offers to replay it; a
         journal written against other file contents than those on disk
         is refused, never trusted blindly
