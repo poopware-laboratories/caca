@@ -75,6 +75,7 @@ test {
     _ = @import("app/recovering_test.zig");
     _ = @import("app/supervise.zig");
     _ = @import("app/supervise_test.zig");
+    _ = @import("app/supervising_test.zig");
     _ = @import("app/load_copy_test.zig");
     _ = @import("app/recovery_test.zig");
     _ = @import("app/recovery_whole_test.zig");

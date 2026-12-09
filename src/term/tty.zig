@@ -179,6 +179,16 @@ const ProcessStopper = struct {
 /// The open `Tty`, for the panic handler.
 var active: ?Tty = null;
 
+/// Puts the terminal on `in` back to `settings` and leaves the modes
+/// `open` enters, writing to `out`: for a process other than the one that
+/// set them, which died with them on.
+pub fn putBack(in: fd_t, out: fd_t, settings: raw.Termios) void {
+    writeAll(out, modes.leave);
+    // A terminal that refuses its settings back has gone; nothing more
+    // can be done for it.
+    attr.set(in, settings) catch {};
+}
+
 /// Restores the open terminal, if any. For the panic handler and fatal
 /// error paths, which cannot reach the `Tty` itself.
 pub fn restoreActive() void {

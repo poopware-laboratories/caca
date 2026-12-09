@@ -386,3 +386,20 @@ test "tty: a file that is not a terminal cannot be opened" {
     defer _ = std.c.close(p[1]);
     try std.testing.expectError(error.NotATerminal, tty.Tty.open(p[0], p[1]));
 }
+
+test "tty: another process puts the settings back and leaves the modes" {
+    const pty: Pty = try .open();
+    defer pty.close();
+    const before = try attr.get(pty.slave);
+    var t: tty.Tty = try .open(pty.slave, pty.slave);
+    var buf: [256]u8 = undefined;
+    _ = try pty.output(&buf);
+    // As a parent would, the editor gone with the terminal raw: nothing
+    // of `t` is used.
+    tty.putBack(pty.slave, pty.slave, before);
+    const after = try attr.get(pty.slave);
+    try expectEqual(before.lflag, after.lflag);
+    try expectEqual(before.iflag, after.iflag);
+    try expectEqualStrings(modes.leave, try pty.output(&buf));
+    t.restore();
+}
