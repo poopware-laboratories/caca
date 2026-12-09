@@ -717,11 +717,28 @@ Safety first, then the biggest daily gains.
           on a worker (`recovering.zig`) onto a copy of the text, the
           keys typed meanwhile held as for a load; a quit or hang-up
           stops the read and leaves the journal as it was
-  - [ ] M: a supervisor: caca starts as a small parent holding the
-        terminal's settings and runs the editor as its child; when the
-        child dies by a signal its panic handler cannot catch, the
-        parent restores the terminal and names the journal; suspending,
-        resizes and exit codes pass through unchanged
+  - A supervisor: caca starts as a small parent holding the
+    terminal's settings and runs the editor as its child; when the
+    child dies by a signal its panic handler cannot catch, the parent
+    restores the terminal and names the journal; suspending, resizes
+    and exit codes pass through unchanged. In pieces:
+    - [x] S: what the parent does with the child's wait status
+          (`app/supervise.zig`, pure): an exit passes its code through;
+          a death by a signal is said, naming the journal beside the
+          file it was started on (or pointing to any other file's),
+          with the shell's code (128 plus the signal); a stop is
+          followed
+    - [ ] S: the parent itself: fork before the terminal is touched,
+          the editor in the child, `waitpid` in the parent; after a
+          death by a signal, the terminal's settings and modes put
+          back and `supervise.say` written. Checked on a
+          pseudo-terminal (`tests/terminal_test.zig`): `kill -9` of the
+          child leaves a cooked terminal, the message and exit code 137
+    - [ ] S: job control and signals through the parent: the child
+          stopping (Ctrl-z, `kill -TSTP`) stops the parent, so the shell
+          sees the job stop, and `fg` continues both; SIGTERM, SIGHUP
+          and SIGINT sent to the parent reach the child; resizes reach
+          the child as they do now (same process group)
 - **PR: system clipboard through OSC 52 (write only)**
   - [ ] S: yank also copies to the system clipboard
   - [ ] S: a history of the last yanks, to paste an older one
