@@ -104,6 +104,23 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Every test built with the thread sanitizer (Linux, glibc): a data race
+  # between the event loop and a save or load worker fails the run, even
+  # when the tests pass. Debug only: the sanitizer wants unoptimized code
+  # for its reports, and slows the run about tenfold.
+  tsan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          cache-key: ${{ github.job }}
+      - run: zig build test -Dsanitize-thread=true --summary all --test-timeout 5m
+        timeout-minutes: 30
+
   # musl on Alpine: the tests run natively against musl, and the release
   # binary must be fully static (no dynamic loader at all).
   alpine:

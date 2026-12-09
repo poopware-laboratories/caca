@@ -659,8 +659,10 @@ Safety first, then the biggest daily gains.
         not kept waiting for it (`Loading.cancel`, `fs.loadUntil` reading
         in steps of `load_step`); no buffer can be closed during a load,
         since the keys typed meanwhile are held for it
-  - [ ] S: a CI job running the tests with the thread sanitizer
-        (Linux), shown once by hand to catch a deliberate race
+  - [x] S: a CI job running the tests with the thread sanitizer
+        (Linux), shown once by hand to catch a deliberate race (`tsan`,
+        `-Dsanitize-thread=true`); its first run found a test sharing a
+        `FailingAllocator` with a load's thread
   - [ ] M: a crash journal: every change set appended, bounded, to a
         file beside the document (named as `fs/temp.zig` names its
         temporary files), removed on a save or a clean quit, so a crash
