@@ -57,8 +57,10 @@ built in.
 - **Ships with safety checks on.** Only Helix is also built with bounds
   checks; Kakoune, Neovim and Vim are C and C++, and flow ships
   ReleaseFast.
-- **Starts in the least memory:** 3.2 MiB, to Kakoune's 6.7 (the
-  mimalloc v3.7.2 note under "Measured").
+- **The least memory in every row measured** (Neovim's undercounted
+  rows aside): 3.4 MiB at startup to Kakoune's 6.7, 117 MiB on 100 MiB
+  to Helix's and Vim's 135, 14.2 MiB with 10,000 selections to
+  Kakoune's 16.6 (the notes under "Measured").
 - **Starts and opens small files fastest:** a first frame in under 1 ms,
   a 1 MiB file in 2.2 ms, a 10 MiB line in 10 ms ("Measured").
 - **Runs on any terminal as it is,** as Kakoune, Helix, Neovim and Vim do;
@@ -77,7 +79,6 @@ built in.
 | Key hints and a command palette | Kakoune and Helix (hints), flow (both) | Phase 2: key hints; Phase 4: command palette |
 | System clipboard, clipboard history | Helix, Neovim, Vim, flow (history) | Phase 2: system clipboard |
 | Files past 256 MiB | all five ("Measured") | Phase 2: large files |
-| Less memory on large files | Helix and Vim on 100 MiB ("Measured") | Phase 2: memory |
 | A key answered faster, 100 MiB opened faster | Vim (keys), Helix (100 MiB) ("Measured") | Phase 2: speed |
 | Smart-case search | Helix, Neovim, Vim, flow | Phase 2: smart-case search |
 | Paragraph reflow | Helix, Neovim, Vim, flow | Phase 2: reflow |
@@ -136,9 +137,6 @@ aim is a table with no row caca loses to any of them. caca is
 fastest to start, to open small files and long lines, and with 10,000
 selections. It is behind in these rows, each an item below:
 
-- memory on 100 MiB against Helix and Vim (Phase 2: memory; with
-  10,000 selections caca now holds 14.3 MiB to Kakoune's 16.6, since
-  undo history keeps fewer selections and no inverse change sets);
 - a key answered in 0.62 ms to Vim's 0.40, and 100 MiB opened in 108 ms
   to Helix's 105 (Phase 2: speed);
 - files past `max_file` (256 MiB), which all five open (Phase 2: large
@@ -162,7 +160,18 @@ same on every run, times are medians of the four runs):
 | type at 10,000 selections: first key | 2.24 ms | 2.84 ms |
 
 That puts caca under Kakoune at startup, on 1 MiB and on a 10 MiB line;
-the keypress and first-key rows got slower, each an item below.
+the keypress and first-key rows got slower, each an item below. The
+memory pieces of Phase 2 then took the rest (same host, 2026-12-09):
+
+| | before | after |
+|---|---:|---:|
+| memory, 1 MiB | 5.0 MiB | 4.5 MiB |
+| memory, 100 MiB | 218.9 MiB | 117.3 MiB |
+| memory, 10 MiB line | 23.3 MiB | 13.4 MiB |
+| memory, 10,000 selections | 23.5 MiB | 14.2 MiB |
+
+so caca now uses the least memory of the six in every row measured,
+Neovim's undercounted rows (*) aside.
 
 The first measurement, against flow alone (0.7.2's release binary,
 2026-10-23), is kept in the history of this file.
@@ -665,8 +674,8 @@ Safety first, then the biggest daily gains.
   misses all 100 MB in 129 ms.
   - [ ] M: `/`, `?`, `s`, `S` and `Alt-k` run on their own thread
   - [ ] S: `Esc` cancels them; raise the step bound
-- **PR: memory.** Helix and Vim use less memory on 100 MiB
-  ("Measured").
+- **PR: memory.** Done: caca uses the least memory in every row of
+  "Measured" (Neovim's undercounted rows aside).
   - [x] S: startup: 11.2 MiB went mostly to mimalloc's reservations;
         mimalloc v3.7.2 starts in 3.2 MiB, under Kakoune's 6.7, and holds
         1 MiB in 5.0 and a 10 MiB line in 23.3 (the note under
@@ -681,8 +690,11 @@ Safety first, then the biggest daily gains.
         kept was its change set and the inverse; undo now works the
         inverse out from the change set and the text it replaced: 14.3
         MiB, under Kakoune's 16.6, measured with `zig build compare`
-  - [ ] S: files: 100 MiB held in 219 MiB, to Helix's and Vim's 135 (no
-        second copy of the text, a smaller line index)
+  - [x] S: files: 100 MiB held in 219 MiB, to Helix's and Vim's 135:
+        the bytes read were copied into the buffer, so a file was held
+        twice while it loaded. The buffer now takes the bytes read
+        (`Buffer.initOwned`): 117.3 MiB, and a 10 MiB line 13.4 MiB
+        to Kakoune's 26.6, measured with `zig build compare`
 - **PR: speed.** The rows of "Measured" another editor wins on time.
   - [ ] S: a key answered in 0.62 ms to Vim's 0.40: profile one Down on
         the 1 MiB file and cut what a frame does that it need not

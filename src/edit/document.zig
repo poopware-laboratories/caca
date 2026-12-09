@@ -45,6 +45,14 @@ pub const Document = struct {
         return .{ .gpa = gpa, .buffer = buf, .selections = try .init(gpa, .at(0)) };
     }
 
+    /// As `init`, holding `initial`, a slice of `owned`, without copying
+    /// it (`Buffer.initOwned`). Takes ownership of `owned`, freed on error.
+    pub fn initOwned(gpa: std.mem.Allocator, owned: []u8, initial: []const u8) error{OutOfMemory}!Document {
+        var buf: Buffer = try .initOwned(gpa, owned, initial);
+        errdefer buf.deinit();
+        return .{ .gpa = gpa, .buffer = buf, .selections = try .init(gpa, .at(0)) };
+    }
+
     pub fn deinit(self: *Document) void {
         self.buffer.deinit();
         self.selections.deinit(self.gpa);

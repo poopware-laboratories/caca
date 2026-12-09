@@ -132,10 +132,10 @@ pub fn loaded(ed: *Editor, path: []const u8, result: fs.file.LoadError!?[]u8, di
             return;
         },
     };
-    defer if (contents) |t| ed.gpa.free(t);
     const decoded: form.Decoded = if (contents) |t| form.decode(t) else .{ .text = "", .form = .{} };
+    // The document takes the bytes read, not a copy of them.
+    var doc: Document = if (contents) |t| try .initOwned(ed.gpa, t, decoded.text) else try .init(ed.gpa, "");
     if (buffers.loadsInPlace(ed, path)) {
-        var doc: Document = try .init(ed.gpa, decoded.text);
         errdefer doc.deinit();
         const owned = try ed.gpa.dupe(u8, path);
         ed.doc.deinit();
@@ -144,7 +144,7 @@ pub fn loaded(ed: *Editor, path: []const u8, result: fs.file.LoadError!?[]u8, di
         ed.path = owned;
         ed.view = .{};
     } else {
-        try buffers.open(ed, path, decoded.text);
+        try buffers.adopt(ed, path, doc);
     }
     ed.disk = disk;
     ed.form = decoded.form;
