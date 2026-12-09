@@ -2,7 +2,9 @@
 //! bytes, asserting on the final screen, the buffers and the files written
 //! (`editing_test.zig`, `commands_test.zig`, `form_test.zig` and the
 //! others, through `harness.zig`), and
-//! the editor run on a pseudo-terminal end to end (`terminal_test.zig`).
+//! the editor run on a pseudo-terminal end to end (`terminal_test.zig`),
+//! and the binary as a shell runs it, under its supervising parent
+//! (`supervised_test.zig`).
 
 test {
     _ = @import("harness.zig");
@@ -14,4 +16,5 @@ test {
     _ = @import("counts_test.zig");
     _ = @import("random_test.zig");
     _ = @import("terminal_test.zig");
+    _ = @import("supervised_test.zig");
 }
