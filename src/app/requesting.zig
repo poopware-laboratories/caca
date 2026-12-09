@@ -132,16 +132,23 @@ pub fn loaded(ed: *Editor, path: []const u8, result: fs.file.LoadError!?[]u8, di
             return;
         },
     };
+    if (!buffers.loadsInPlace(ed, path)) if (buffers.findFile(ed, disk)) |i| {
+        // The file is open already, by another path: the bytes read are
+        // the same as its own were.
+        if (contents) |t| ed.gpa.free(t);
+        buffers.goTo(ed, i);
+        if (ed.buffers.current == i) ed.message.set(false, "\"{f}\" is \"{f}\", open already", .{ editor.Message.path(path), editor.Message.path(ed.path.?) });
+        return;
+    };
     const decoded: form.Decoded = if (contents) |t| form.decode(t) else .{ .text = "", .form = .{} };
     // The document takes the bytes read, not a copy of them.
     var doc: Document = if (contents) |t| try .initOwned(ed.gpa, t, decoded.text) else try .init(ed.gpa, "");
     if (buffers.loadsInPlace(ed, path)) {
         errdefer doc.deinit();
-        const owned = try ed.gpa.dupe(u8, path);
+        // A reload keeps the buffer's name, however `path` spells it.
+        if (ed.path == null) ed.path = try ed.gpa.dupe(u8, path);
         ed.doc.deinit();
         ed.doc = doc;
-        if (ed.path) |p| ed.gpa.free(p);
-        ed.path = owned;
         ed.view = .{};
     } else {
         try buffers.adopt(ed, path, doc);

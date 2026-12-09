@@ -110,3 +110,20 @@ test "commands: the status line numbers the buffers while several are open" {
     try h.typeKeys(":bd\r");
     try h.expectRow(2, " NORMAL  c                1:1 ");
 }
+
+test "commands: :e through a link, or with ./, finds the buffer open on the file" {
+    var h: Harness = undefined;
+    try h.init("a", "first\n", 40, 4);
+    defer h.deinit();
+    try h.tmp.dir.symLink(std.testing.io, "a", "l", .{});
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "b", .data = "second\n" });
+    try h.typeKeys("d:e b\r");
+    try h.typeKeys(":e l\r");
+    try h.expectRow(2, " NORMAL  a [+]             buf 1/2  1:1 ");
+    try h.expectRow(3, "\"l\" is \"a\", open already                ");
+    try h.typeKeys(":e ./b\r");
+    try h.expectRow(2, " NORMAL  b                 buf 2/2  1:1 ");
+    // Written, the file has a new stamp, and the buffer takes it.
+    try h.typeKeys(":bp\r:w\r:bn\r:e l\r");
+    try h.expectRow(2, " NORMAL  a                 buf 1/2  1:1 ");
+}
