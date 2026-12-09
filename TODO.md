@@ -741,11 +741,14 @@ Safety first, then the biggest daily gains.
           with a child that only exits, dies or stops; checked by hand
           in tmux: `kill -9` of the child, Ctrl-z and `fg`, `kill -TSTP`
           and `kill -TERM` of the parent, a resize
-    - [ ] S: the parent killed (`kill -9` of the parent) leaves the
+    - [x] S: the parent killed (`kill -9` of the parent) leaves the
           editor running, orphaned, beside the shell's prompt: on Linux
           ask for SIGHUP when the parent dies (`PR_SET_PDEATHSIG`), so
-          the editor writes its recovery files and ends; elsewhere,
-          notice the parent gone (`getppid` changing) at the next wake
+          the editor writes its recovery files and ends
+    - [ ] S: the same on macOS and FreeBSD, which have no
+          `PR_SET_PDEATHSIG` (FreeBSD's `procctl(PROC_PDEATHSIG_CTL)`
+          is the same request; macOS needs the parent gone noticed,
+          `getppid` changing, at the editor's next wake)
     - [ ] S: the supervised binary on a pseudo-terminal end to end
           (`tests/terminal_test.zig` runs the editor in a thread, which
           cannot fork): `kill -9` of the child leaves a cooked terminal,
