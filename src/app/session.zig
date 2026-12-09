@@ -13,6 +13,7 @@ const Saving = @import("saving.zig").Saving;
 const Loading = @import("loading.zig").Loading;
 const worker = @import("worker.zig");
 const recovery = @import("recovery.zig");
+const Journals = @import("journaling.zig").Journals;
 const form = @import("../buffer.zig").form;
 
 const Editor = editor.Editor;
@@ -56,6 +57,8 @@ pub const Session = struct {
     /// How saves and loads start: on threads of their own, or, in tests,
     /// when the test runs them (`worker.later`).
     start_worker: worker.Start = worker.onThread,
+    /// The crash journal of every buffer with a file.
+    journals: Journals = .{},
 
     /// Room for the largest paste with its brackets, and keys around it.
     pub const default_max_held = input.decoder.default_max_paste + (64 << 10);
@@ -84,17 +87,21 @@ pub const Session = struct {
             };
             try ed.loaded(p, result, disk);
         }
+        var journals: Journals = .{};
+        errdefer journals.deinit(gpa, io, dir, false);
+        try journals.track(gpa, io, dir, &ed);
         var front: Screen = try .init(gpa, size.width, size.height);
         errdefer front.deinit();
         const back: Screen = try .init(gpa, size.width, size.height);
-        return .{ .gpa = gpa, .io = io, .dir = dir, .ed = ed, .decoder = .init(gpa), .front = front, .back = back, .size = size };
+        return .{ .gpa = gpa, .io = io, .dir = dir, .ed = ed, .decoder = .init(gpa), .front = front, .back = back, .size = size, .journals = journals };
     }
 
     /// Waits for a save or load in flight first: closing never drops a
-    /// save.
+    /// save. The journals are removed after a quit and kept otherwise.
     pub fn deinit(self: *Session) void {
         self.dropLoad();
         self.settle();
+        self.journals.deinit(self.gpa, self.io, self.dir, self.ed.quit);
         self.clearHeld();
         self.held.deinit(self.gpa);
         self.ed.deinit();
@@ -218,6 +225,7 @@ pub const Session = struct {
             // A mapping's keys come before the bytes typed after it.
             if (self.ed.hasRest()) {
                 try self.ed.resumeKeys();
+                self.journal();
                 self.serve();
                 continue;
             }
@@ -240,7 +248,14 @@ pub const Session = struct {
             .paste => |bytes| try self.ed.paste(bytes),
             .focus_in => self.checkDisk(),
         }
+        self.journal();
         self.serve();
+    }
+
+    /// Writes the change sets applied since the last call to the
+    /// journals.
+    fn journal(self: *Session) void {
+        self.journals.sync(self.gpa, self.io, self.dir, &self.ed);
     }
 
     /// Tells the editor what the open file is on disk now, so a change made
@@ -268,6 +283,7 @@ pub const Session = struct {
                     self.ed.abandonSave();
                     return;
                 };
+                self.journals.beginSave(&self.ed, s.path);
                 self.ed.message.set(false, "writing \"{f}\"", .{editor.Message.path(s.path)});
             },
             .load => |p| {
@@ -317,6 +333,7 @@ pub const Session = struct {
         self.loading = null;
         defer job.destroy();
         self.ed.finishLoad(job.path, job.take(), job.disk);
+        self.journal();
     }
 
     fn report(self: *Session, job: *Saving) void {
@@ -324,6 +341,9 @@ pub const Session = struct {
         self.saving = null;
         defer job.destroy();
         self.ed.finishSave(job.save, job.result);
+        const ok = if (job.result) |_| true else |_| false;
+        self.journals.endSave(self.io, self.dir, &self.ed, ok);
+        self.journal();
         // An `:e` that waited for the save asks for its load now.
         self.serve();
     }

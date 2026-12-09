@@ -135,6 +135,10 @@ its roadmap item, and not reported again.
    - Close it again with changes while `:e` reads a large file from a
      slow disk (a network mount, or `/proc`-throttled I/O): the recovery
      file must appear at once, without waiting for the read.
+   - Edit a file, then `kill -9` the editor: its journal
+     (`.<file>.journal`, owner-only) must be beside it, holding every
+     change since it was read. After `:w` it must be gone until
+     the next change, and after `:q`, `:q!` or `:bd!` gone for good.
    - Suspend in the middle of a prompt and in insert mode, with `Ctrl-z`
      and with `kill -TSTP <pid>` from another shell: the shell's prompt
      must appear clean, and `fg` must return to the same mode, redrawn and

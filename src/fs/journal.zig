@@ -48,10 +48,11 @@ pub const Journal = struct {
     stopped: ?error{ Full, Broken } = null,
 
     /// Starts the journal of the document at `target` in `dir`, whose
-    /// text is `base`, with at most `limit` bytes. A journal already
+    /// text is `base` (`journal.header.Base.of`), with at most `limit`
+    /// bytes. A journal already
     /// there, a crash's, is left as it is: `error.PathAlreadyExists`.
     /// Caller closes or removes it.
-    pub fn create(io: Io, dir: Dir, target: []const u8, base: []const u8, limit: u64) CreateError!Journal {
+    pub fn create(io: Io, dir: Dir, target: []const u8, base: format.header.Base, limit: u64) CreateError!Journal {
         if (limit < format.header.len) return error.Full;
         var self: Journal = .{ .file = undefined, .path_buf = undefined, .path_len = 0, .written = 0, .limit = limit };
         const doc = std.fs.path.basename(target);
@@ -67,7 +68,7 @@ pub const Journal = struct {
             dir.deleteFile(io, p) catch {};
         }
         if (File.Permissions.has_executable_bit) try self.file.setPermissions(io, .fromMode(0o600));
-        const head = format.header.encode(.of(base));
+        const head = format.header.encode(base);
         try self.file.writePositionalAll(io, &head, 0);
         try self.file.sync(io);
         self.written = head.len;

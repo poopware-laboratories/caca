@@ -684,11 +684,15 @@ Safety first, then the biggest daily gains.
           (`edit/applied.zig`, `Document.keepApplied`): edits, undos as
           their inverses and redos, in order, so replaying them gives its
           text; out of memory loses the sets, never the edit
-    - [ ] S: the editor keeps one per document: created on the first
-          change, appended to on every change set (undo and redo
-          included), started again from the saved text on a save, and
-          removed on a clean quit or a close; a journal it cannot
-          create or that fills up is said once, and editing goes on
+    - [x] S: the editor keeps one per document with a file
+          (`app/journaling.zig`): created on the first change, appended
+          to on every change set (undo and redo included, a parked
+          buffer's too), started again from the saved text once a save
+          is in (with the changes made while it was written), removed
+          on a quit or a close and kept when the session ends any other
+          way; a journal it cannot create, that fills up or whose sets
+          ran out of memory is said once, and editing goes on until the
+          next save starts it again
   - [ ] M: opening a file that has a journal offers to replay it; a
         journal written against other file contents than those on disk
         is refused, never trusted blindly

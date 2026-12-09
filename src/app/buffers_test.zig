@@ -5,6 +5,7 @@
 const std = @import("std");
 const render = @import("../render.zig");
 const editor_mod = @import("editor.zig");
+const buffers = @import("buffers.zig");
 
 const Editor = editor_mod.Editor;
 const gpa = std.testing.allocator;
@@ -334,4 +335,19 @@ test "buffers: :x and :wq quit only once no other buffer has unsaved changes" {
     try typeKeys(&ed, ":wq\r");
     ed.finishSave(ed.takeRequest().?.save, .unknown);
     try expect(ed.quit);
+}
+
+test "buffers: document gives each buffer's own document, current or parked" {
+    var ed: Editor = try .init(gpa, "a", "alpha\n");
+    defer ed.deinit();
+    try ed.open("b", "beta\n");
+    try ed.open("c", "gamma\n");
+    ed.switchTo(1);
+    for (0..3) |i| try expectEqual(buffers.buffer(&ed, i).doc, buffers.document(&ed, i));
+    try expectEqual(&ed.doc, buffers.document(&ed, 1));
+    // Changed in place, the parked one keeps the change once current.
+    try buffers.document(&ed, 2).edit(&.{.{ .start = 0, .end = 0, .text = "x" }}, &.{.at(0)}, 0);
+    ed.switchTo(2);
+    try expectEqualStrings("xgamma\n", ed.doc.text());
+    try expect(ed.doc.isModified());
 }
