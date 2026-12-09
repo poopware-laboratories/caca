@@ -11,6 +11,7 @@ const rendering = @import("../render.zig");
 const editor = @import("editor.zig");
 const Saving = @import("saving.zig").Saving;
 const Loading = @import("loading.zig").Loading;
+const worker = @import("worker.zig");
 const recovery = @import("recovery.zig");
 const form = @import("../buffer.zig").form;
 
@@ -52,6 +53,9 @@ pub const Session = struct {
     /// Written a byte when a save or load finishes, to wake the event
     /// loop; borrowed.
     notify: ?std.posix.fd_t = null,
+    /// How saves and loads start: on threads of their own, or, in tests,
+    /// when the test runs them (`worker.later`).
+    start_worker: worker.Start = worker.onThread,
 
     /// Room for the largest paste with its brackets, and keys around it.
     pub const default_max_held = input.decoder.default_max_paste + (64 << 10);
@@ -256,14 +260,14 @@ pub const Session = struct {
                 var s = asked;
                 const open = self.ed.path orelse "";
                 s.expect = if (std.mem.eql(u8, open, s.path)) self.ed.disk else .unknown;
-                self.saving = Saving.start(self.gpa, self.io, self.dir, s, self.ed.doc.text(), self.notify) catch {
+                self.saving = Saving.start(self.gpa, self.io, self.dir, s, self.ed.doc.text(), self.notify, self.start_worker) catch {
                     self.ed.abandonSave();
                     return;
                 };
                 self.ed.message.set(false, "writing \"{f}\"", .{editor.Message.path(s.path)});
             },
             .load => |p| {
-                self.loading = Loading.start(self.gpa, self.io, self.dir, p, fs.max_file, self.notify) catch {
+                self.loading = Loading.start(self.gpa, self.io, self.dir, p, fs.max_file, self.notify, self.start_worker) catch {
                     self.ed.message.set(true, "out of memory", .{});
                     return;
                 };

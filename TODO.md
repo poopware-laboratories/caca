@@ -650,9 +650,10 @@ Safety first, then the biggest daily gains.
         flag; no locks in the editing code; workers injected so tests
         run them in a fixed order (AGENTS.md "Concurrency"; saves and
         loads already follow the first two and the lock rule)
-  - [ ] S: workers injected: `Session` starts saves and loads through a
+  - [x] S: workers injected: `Session` starts saves and loads through a
         runner it is given, so tests run each worker when they choose
         (before, during and after keys) instead of on a thread
+        (`start_worker`, `worker.later`, `runNow`)
   - [ ] S: a cancel flag on `Loading`, set when the buffer it is for is
         closed or the editor quits, so a slow read stops early
   - [ ] S: a CI job running the tests with the thread sanitizer

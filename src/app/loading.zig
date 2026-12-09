@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const fs = @import("../fs.zig");
+const worker = @import("worker.zig");
 
 pub const Loading = struct {
     gpa: std.mem.Allocator,
@@ -21,11 +22,13 @@ pub const Loading = struct {
     /// `result`.
     disk: fs.disk.Disk = .unknown,
     finished: std.atomic.Value(bool) = .init(false),
+    /// Set by whoever runs the work, before running it, so it runs once.
+    started: std.atomic.Value(bool) = .init(false),
     thread: ?std.Thread = null,
 
     /// Starts reading at most `limit` bytes of `path` in `dir` (see
-    /// `fs.load`); `gpa` must be safe to use from another thread. When no
-    /// thread can be started the file is read before this returns. Caller
+    /// `fs.load`), as `begin` runs it (`worker.onThread`: on a thread of
+    /// its own); `gpa` must be safe to use from another thread. Caller
     /// owns the result: `wait` for it, then `destroy` it.
     pub fn start(
         gpa: std.mem.Allocator,
@@ -34,16 +37,26 @@ pub const Loading = struct {
         path: []const u8,
         limit: usize,
         notify: ?std.posix.fd_t,
+        begin: worker.Start,
     ) error{OutOfMemory}!*Loading {
         const self = try gpa.create(Loading);
         errdefer gpa.destroy(self);
         const own_path = try gpa.dupe(u8, path);
         self.* = .{ .gpa = gpa, .io = io, .dir = dir, .path = own_path, .limit = limit, .notify = notify };
-        self.thread = std.Thread.spawn(.{}, run, .{self}) catch blk: {
-            run(self);
-            break :blk null;
-        };
+        self.thread = begin(.{ .ctx = self, .run = runJob });
         return self;
+    }
+
+    fn runJob(ctx: *anyopaque) void {
+        const self: *Loading = @ptrCast(@alignCast(ctx));
+        self.runNow();
+    }
+
+    /// Does the work here and now, unless it has begun already (on its
+    /// thread, or here): for tests that started it `worker.later`.
+    pub fn runNow(self: *Loading) void {
+        if (self.started.swap(true, .acq_rel)) return;
+        self.run();
     }
 
     fn run(self: *Loading) void {
@@ -67,9 +80,9 @@ pub const Loading = struct {
         return self.finished.load(.acquire);
     }
 
-    /// Waits until the load is over.
+    /// Waits until the load is over, running it here if nothing has.
     pub fn wait(self: *Loading) void {
-        if (self.thread) |t| t.join();
+        if (self.thread) |t| t.join() else self.runNow();
         self.thread = null;
     }
 

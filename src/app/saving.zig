@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const fs = @import("../fs.zig");
+const worker = @import("worker.zig");
 const form = @import("../buffer.zig").form;
 const Save = @import("editor.zig").Request.Save;
 
@@ -22,12 +23,13 @@ pub const Saving = struct {
     /// written.
     result: fs.file.SaveError!fs.disk.Disk = .unknown,
     finished: std.atomic.Value(bool) = .init(false),
+    /// Set by whoever runs the work, before running it, so it runs once.
+    started: std.atomic.Value(bool) = .init(false),
     thread: ?std.Thread = null,
 
     /// Starts writing a copy of `text`, in `save.form`, to `save.path` in
-    /// `dir`. When no thread can be started the file is
-    /// written before this returns. Caller owns the result: `wait` for it,
-    /// then `destroy` it.
+    /// `dir`, as `begin` runs it (`worker.onThread`: on a thread of its
+    /// own). Caller owns the result: `wait` for it, then `destroy` it.
     pub fn start(
         gpa: std.mem.Allocator,
         io: std.Io,
@@ -35,6 +37,7 @@ pub const Saving = struct {
         save: Save,
         text: []const u8,
         notify: ?std.posix.fd_t,
+        begin: worker.Start,
     ) error{OutOfMemory}!*Saving {
         const self = try gpa.create(Saving);
         errdefer gpa.destroy(self);
@@ -44,12 +47,20 @@ pub const Saving = struct {
         var own = save;
         own.path = own_path;
         self.* = .{ .gpa = gpa, .io = io, .dir = dir, .save = own, .text = own_text, .notify = notify };
-        // Without a thread the save still happens, only on this one.
-        self.thread = std.Thread.spawn(.{}, run, .{self}) catch blk: {
-            run(self);
-            break :blk null;
-        };
+        self.thread = begin(.{ .ctx = self, .run = runJob });
         return self;
+    }
+
+    fn runJob(ctx: *anyopaque) void {
+        const self: *Saving = @ptrCast(@alignCast(ctx));
+        self.runNow();
+    }
+
+    /// Does the work here and now, unless it has begun already (on its
+    /// thread, or here): for tests that started it `worker.later`.
+    pub fn runNow(self: *Saving) void {
+        if (self.started.swap(true, .acq_rel)) return;
+        self.run();
     }
 
     fn run(self: *Saving) void {
@@ -68,9 +79,10 @@ pub const Saving = struct {
         return self.finished.load(.acquire);
     }
 
-    /// Waits until the save is over; `result` then says how it went.
+    /// Waits until the save is over, running it here if nothing has;
+    /// `result` then says how it went.
     pub fn wait(self: *Saving) void {
-        if (self.thread) |t| t.join();
+        if (self.thread) |t| t.join() else self.runNow();
         self.thread = null;
     }
 

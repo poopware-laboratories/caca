@@ -2,6 +2,7 @@
 //! of the text, and the byte that wakes the loop.
 
 const std = @import("std");
+const worker = @import("worker.zig");
 const fs = @import("../fs.zig");
 const Saving = @import("saving.zig").Saving;
 
@@ -14,7 +15,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 test "saving: writes the text and says it has finished" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = true, .lines = 2 }, "a\nb\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = true, .lines = 2 }, "a\nb\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     try expect(job.isFinished());
@@ -32,7 +33,7 @@ test "saving: writes the copy taken when it began" {
     defer tmp.cleanup();
     var text = "old\n".*;
     var path = "f".*;
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = &path, .quit = false }, &text, null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = &path, .quit = false }, &text, null, worker.onThread);
     // The caller's text and path change while the thread writes.
     @memcpy(&text, "new\n");
     path[0] = 'g';
@@ -48,7 +49,7 @@ test "saving: writes the copy taken when it began" {
 test "saving: a save that fails keeps its error and leaves no file" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "no/such/dir/f", .quit = false }, "x\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "no/such/dir/f", .quit = false }, "x\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     try expect(job.isFinished());
@@ -65,7 +66,7 @@ test "saving: a finished save writes one byte to the notify pipe" {
     defer for (fds) |fd| {
         _ = std.c.close(fd);
     };
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false }, "x\n", fds[1]);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false }, "x\n", fds[1], worker.onThread);
     job.wait();
     defer job.destroy();
     var buf: [4]u8 = undefined;
@@ -79,7 +80,7 @@ test "saving: a finished save writes one byte to the notify pipe" {
 test "saving: waiting twice is waiting once" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false }, "", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false }, "", null, worker.onThread);
     job.wait();
     job.wait();
     defer job.destroy();
@@ -89,7 +90,7 @@ test "saving: waiting twice is waiting once" {
 }
 
 fn startAndFinish(alloc: std.mem.Allocator, dir: std.Io.Dir) !void {
-    const job = try Saving.start(alloc, io, dir, .{ .path = "f", .quit = false }, "abc\n", null);
+    const job = try Saving.start(alloc, io, dir, .{ .path = "f", .quit = false }, "abc\n", null, worker.onThread);
     job.wait();
     job.destroy();
 }
@@ -105,7 +106,7 @@ test "saving: out of memory on each copy starts no save" {
     defer tmp.cleanup();
     for (0..3) |i| {
         var failing: std.testing.FailingAllocator = .init(gpa, .{ .fail_index = i });
-        try std.testing.expectError(error.OutOfMemory, Saving.start(failing.allocator(), io, tmp.dir, .{ .path = "f", .quit = false }, "x\n", null));
+        try std.testing.expectError(error.OutOfMemory, Saving.start(failing.allocator(), io, tmp.dir, .{ .path = "f", .quit = false }, "x\n", null, worker.onThread));
         try expectEqual(failing.allocated_bytes, failing.freed_bytes);
     }
     var buf: [16]u8 = undefined;
@@ -118,11 +119,11 @@ test "saving: a save expecting the file as it was is refused once it changed, un
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "old\n" });
     const was = try fs.disk.read(io, tmp.dir, "f");
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "theirs\n" });
-    const refused = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .expect = was }, "mine\n", null);
+    const refused = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .expect = was }, "mine\n", null, worker.onThread);
     refused.wait();
     defer refused.destroy();
     try std.testing.expectError(error.ChangedOnDisk, refused.result);
-    const forced = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .force = true, .expect = was }, "mine\n", null);
+    const forced = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .force = true, .expect = was }, "mine\n", null, worker.onThread);
     forced.wait();
     defer forced.destroy();
     _ = try forced.result;
