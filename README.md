@@ -98,8 +98,9 @@ pseudo-terminal, each editor without user configuration; medians):
 
 Since mimalloc v3.7.2, caca also starts in less memory than any of them
 (3.2 MiB) and holds a 1 MiB file and a 10 MiB line in less than
-Kakoune. It still uses more memory than Kakoune with many selections,
-and more than Helix and Vim on 100 MiB; Vim answers a key
+Kakoune; and with 10,000 selections it now holds less than Kakoune
+too (14.3 MiB to 16.6). It still uses more memory than Helix and Vim
+on 100 MiB; Vim answers a key
 faster; and caca refuses files larger than 256 MiB, which all five
 open. The complete table, the features each editor offers, and the
 roadmap item for every gap are kept under "The yardstick" in
