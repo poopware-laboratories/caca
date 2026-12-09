@@ -642,13 +642,19 @@ Safety first, then the biggest daily gains.
   all editing, with one thread per save or `:e` load; a panic, SIGKILL
   or the out-of-memory killer loses the unsaved changes that a hang-up
   or SIGTERM would have written to the recovery file.
-  - [ ] S: the rules in `AGENTS.md`: the loop is the only owner of
+  - [x] S: the rules in `AGENTS.md`: the loop is the only owner of
         documents, selections, registers and the view; a worker takes an
         owned copy or a snapshot that never changes, and answers with one
         message through the wake pipe, tagged with the document version
         it read (a stale answer is dropped); cancelling is an atomic
         flag; no locks in the editing code; workers injected so tests
-        run them in a fixed order
+        run them in a fixed order (AGENTS.md "Concurrency"; saves and
+        loads already follow the first two and the lock rule)
+  - [ ] S: workers injected: `Session` starts saves and loads through a
+        runner it is given, so tests run each worker when they choose
+        (before, during and after keys) instead of on a thread
+  - [ ] S: a cancel flag on `Loading`, set when the buffer it is for is
+        closed or the editor quits, so a slow read stops early
   - [ ] S: a CI job running the tests with the thread sanitizer
         (Linux), shown once by hand to catch a deliberate race
   - [ ] M: a crash journal: every change set appended, bounded, to a
