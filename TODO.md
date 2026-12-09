@@ -663,10 +663,19 @@ Safety first, then the biggest daily gains.
         (Linux), shown once by hand to catch a deliberate race (`tsan`,
         `-Dsanitize-thread=true`); its first run found a test sharing a
         `FailingAllocator` with a load's thread
-  - [ ] M: a crash journal: every change set appended, bounded, to a
-        file beside the document (named as `fs/temp.zig` names its
-        temporary files), removed on a save or a clean quit, so a crash
-        of any kind loses at most the last change
+  - A crash journal: every change set appended, bounded, to a file
+    beside the document (named as `fs/temp.zig` names its temporary
+    files), removed on a save or a clean quit, so a crash of any kind
+    loses at most the last change. In pieces:
+    - [x] S: one change set as a record (`journal/record.zig`), with a
+          CRC-32; a record cut short, damaged or out of order is torn,
+          checked against the bytes present before allocating
+    - [ ] S: the journal's header: what the text it starts from was (its
+          length and a hash), so a replay knows the file it applies to
+    - [ ] S: the journal file beside the document, created on the first
+          change, appended to on every change set (undo and redo
+          included), synced, bounded, and removed on a save or a clean
+          quit
   - [ ] M: opening a file that has a journal offers to replay it; a
         journal written against other file contents than those on disk
         is refused, never trusted blindly
