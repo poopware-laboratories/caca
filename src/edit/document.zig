@@ -6,6 +6,7 @@ const std = @import("std");
 const buffer = @import("../buffer.zig");
 const history = @import("history.zig");
 const selection = @import("selection.zig");
+const Applied = @import("applied.zig").Applied;
 
 const Buffer = buffer.Buffer;
 const Change = buffer.Change;
@@ -33,6 +34,9 @@ pub const Document = struct {
     /// The most selections the commands that make more of them may make;
     /// lowered only by tests.
     selection_limit: usize = selection.max_selections,
+    /// The change sets applied since the shell last took them, when it
+    /// asked for them (`keepApplied`).
+    applied: ?Applied = null,
 
     /// The most saves in flight: one written, one waiting for it.
     pub const max_saves = 2;
@@ -57,7 +61,17 @@ pub const Document = struct {
         self.buffer.deinit();
         self.selections.deinit(self.gpa);
         self.history.deinit(self.gpa);
+        if (self.applied) |*a| a.deinit(self.gpa);
         self.* = undefined;
+    }
+
+    /// Keeps every change set applied from now on, in `applied`.
+    pub fn keepApplied(self: *Document) void {
+        if (self.applied == null) self.applied = .{};
+    }
+
+    fn keep(self: *Document, changes: []const Change) void {
+        if (self.applied) |*a| a.add(self.gpa, changes);
     }
 
     /// Borrowed; valid until the next edit.
@@ -104,6 +118,7 @@ pub const Document = struct {
         try self.buffer.apply(changes);
         owned = false;
         self.history.push(self.gpa, rev);
+        self.keep(changes);
         if (self.saved_at) |at| {
             if (at >= self.history.done) self.saved_at = null;
         }
@@ -145,6 +160,7 @@ pub const Document = struct {
             rest = rest[r.changes.len..];
         }
         try self.buffer.applySets(sets);
+        for (sets) |set| self.keep(set);
         self.history.done -= revs.len;
         self.selections.setAssumeCapacity(self.text(), revs[0].before, revs[0].before_main);
         return true;
@@ -161,6 +177,7 @@ pub const Document = struct {
         defer self.gpa.free(sets);
         for (sets, revs) |*set, r| set.* = r.changes;
         try self.buffer.applySets(sets);
+        for (sets) |set| self.keep(set);
         self.history.done += revs.len;
         self.selections.setAssumeCapacity(self.text(), last.after, last.after_main);
         return true;
