@@ -78,7 +78,8 @@ its roadmap item, and not reported again.
    `Ctrl-z`, build and run the tests from the shell, and return with `fg`.
    Open a second file with `:e`, change it, go back and forth with `:bn`
    and `:bp`, and check that `:q` names the buffer still unsaved. Open a
-   third, reach each by `:b` with its number and with part of its name,
+   third, reach each by `:b` with its number and with part of its name
+   (the status line shows `buf 2/3` and the like as you go),
    and close one with `:bd` (refused while it has changes) and `:bd!`.
 2. **Serving as the Git editor.** Run `GIT_EDITOR=caca git commit` in
    `repo/` (`GIT_EDITOR` takes precedence over `core.editor` and `EDITOR`),

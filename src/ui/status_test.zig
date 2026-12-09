@@ -42,6 +42,51 @@ test "status: modified buffers, several selections and pending keys" {
     try expectStatus(40, info, " INSERT  main.zig [+]  2\"a  4 sels  3:7 ");
 }
 
+test "status: the buffer's number and how many are open, when there are several" {
+    var info = base;
+    info.buffer = 2;
+    info.buffers = 3;
+    try expectStatus(40, info, " NORMAL  main.zig          buf 2/3  3:7 ");
+    // With one buffer open there is nothing to tell apart.
+    info.buffer = 1;
+    info.buffers = 1;
+    try expectStatus(40, info, " NORMAL  main.zig                   3:7 ");
+}
+
+test "status: the buffer comes after pending keys and before the selections" {
+    var info = base;
+    info.pending = "g";
+    info.selections = 2;
+    info.buffer = 10;
+    info.buffers = 12;
+    try expectStatus(45, info, " NORMAL  main.zig  g  buf 10/12  2 sels  3:7 ");
+}
+
+test "status: the buffer count is kept and the name cut on a narrow screen" {
+    var info = base;
+    info.name = "a/long/name.zig";
+    info.buffer = 1;
+    info.buffers = 2;
+    try expectStatus(30, info, " NORMAL  …me.zig buf 1/2  3:7 ");
+    // Too narrow for the right side: the mode alone, as without buffers.
+    try expectStatus(18, info, " NORMAL           ");
+}
+
+test "status: the longest right side still fits its scratch" {
+    var info = base;
+    info.pending = "0123456789abcdef";
+    info.selections = std.math.maxInt(usize);
+    info.buffer = std.math.maxInt(usize);
+    info.buffers = std.math.maxInt(usize);
+    info.line = std.math.maxInt(usize);
+    info.col = std.math.maxInt(usize);
+    var s: Screen = try .init(gpa, 200, 1);
+    defer s.deinit();
+    status.draw(&s, 0, info, &theme);
+    var buf: [1024]u8 = undefined;
+    try std.testing.expect(std.mem.endsWith(u8, row(&s, 0, &buf), " 18446744073709551615:18446744073709551615 "));
+}
+
 test "status: a long name keeps its end, after an ellipsis" {
     var info = base;
     info.name = "a/very/long/path/to/some/file.zig";

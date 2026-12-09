@@ -594,8 +594,9 @@ Safety first, then the biggest daily gains.
   - [x] S: `:b <name>` (a number, a path, or a part of one path) and
         `:bd`, `:bd!`, closing the current buffer (Vim's manual for the
         names; the rules in `docs/keys.md`)
-  - [ ] S: the buffer in the status line: its number and how many are
-        open, when there are several
+  - [x] S: the buffer in the status line: its number and how many are
+        open, when there are several (`buf 2/3`, before the selections;
+        the name gives way first on a narrow screen)
   - [ ] S: `:e` and `:b` find an open buffer by the file its path names
         (`fs/link.zig`), not only by the path as typed (`./a` and `a`)
 - **PR: a flaky test found by CI on 2026-11-15.** The pseudo-terminal
