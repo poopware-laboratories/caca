@@ -2,6 +2,7 @@
 //! over, and the byte that wakes the loop.
 
 const std = @import("std");
+const worker = @import("worker.zig");
 const Loading = @import("loading.zig").Loading;
 
 const io = std.testing.io;
@@ -14,7 +15,7 @@ test "loading: reads the file and hands its contents over" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "a\nb\n" });
-    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null);
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null, worker.onThread);
     job.wait();
     defer job.destroy();
     try expect(job.isFinished());
@@ -29,12 +30,12 @@ test "loading: reads the file and hands its contents over" {
 test "loading: a missing file is null, a failed load keeps its error" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const missing = try Loading.start(gpa, io, tmp.dir, "new", 64, null);
+    const missing = try Loading.start(gpa, io, tmp.dir, "new", 64, null, worker.onThread);
     missing.wait();
     defer missing.destroy();
     try expectEqual(null, try missing.take());
     try tmp.dir.writeFile(io, .{ .sub_path = "big", .data = "12345" });
-    const big = try Loading.start(gpa, io, tmp.dir, "big", 4, null);
+    const big = try Loading.start(gpa, io, tmp.dir, "big", 4, null, worker.onThread);
     big.wait();
     defer big.destroy();
     try std.testing.expectError(error.FileTooBig, big.take());
@@ -44,7 +45,7 @@ test "loading: contents never taken are freed with the job" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "abc\n" });
-    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null);
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null, worker.onThread);
     job.wait();
     // The testing allocator fails the test on a leak.
     job.destroy();
@@ -55,7 +56,7 @@ test "loading: reads the path given when it began" {
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "f", .data = "f\n" });
     var path = "f".*;
-    const job = try Loading.start(gpa, io, tmp.dir, &path, 64, null);
+    const job = try Loading.start(gpa, io, tmp.dir, &path, 64, null, worker.onThread);
     path[0] = 'g';
     job.wait();
     defer job.destroy();
@@ -73,7 +74,7 @@ test "loading: a finished load writes one byte to the notify pipe" {
     defer for (fds) |fd| {
         _ = std.c.close(fd);
     };
-    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, fds[1]);
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, fds[1], worker.onThread);
     job.wait();
     defer job.destroy();
     var poll = [_]std.posix.pollfd{.{ .fd = fds[0], .events = std.posix.POLL.IN, .revents = 0 }};
@@ -87,7 +88,7 @@ test "loading: a finished load writes one byte to the notify pipe" {
 test "loading: waiting twice is waiting once" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null);
+    const job = try Loading.start(gpa, io, tmp.dir, "f", 64, null, worker.onThread);
     job.wait();
     job.wait();
     defer job.destroy();
@@ -95,7 +96,7 @@ test "loading: waiting twice is waiting once" {
 }
 
 fn startAndFinish(alloc: std.mem.Allocator, dir: std.Io.Dir) !void {
-    const job = try Loading.start(alloc, io, dir, "f", 64, null);
+    const job = try Loading.start(alloc, io, dir, "f", 64, null, worker.onThread);
     job.wait();
     defer job.destroy();
     // The read's own allocation fails on the thread, as its result.

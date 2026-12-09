@@ -57,6 +57,9 @@ test {
     _ = @import("app/session_disk_test.zig");
     _ = @import("app/session_focus_test.zig");
     _ = @import("app/session_load_test.zig");
+    _ = @import("app/session_worker_test.zig");
+    _ = @import("app/worker.zig");
+    _ = @import("app/worker_test.zig");
     _ = @import("app/saving_test.zig");
     _ = @import("app/loading_test.zig");
     _ = @import("app/load_copy_test.zig");

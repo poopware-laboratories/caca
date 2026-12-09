@@ -4,6 +4,7 @@
 //! (`session.zig`).
 
 const std = @import("std");
+const worker = @import("worker.zig");
 const input = @import("../input.zig");
 const editor = @import("editor.zig");
 const Editor = editor.Editor;
@@ -84,7 +85,7 @@ test "endings: a CRLF load out of memory leaves the editor as it was" {
 test "endings: a CRLF save writes CRLF, and its copy is all it frees" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .ending = .crlf } }, "a\n\nb\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .ending = .crlf } }, "a\n\nb\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     _ = try job.result;
@@ -128,7 +129,7 @@ test "bom: a load takes off the byte order mark and its save asks for it back" {
 test "bom: a save writes the byte order mark first" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .bom = true } }, "a\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .bom = true } }, "a\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     _ = try job.result;
@@ -154,7 +155,7 @@ test "final newline: a load remembers a last line without one, and its save asks
 test "final newline: a save of a file that had none writes none" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .final_newline = false } }, "a\nb\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .final_newline = false } }, "a\nb\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     _ = try job.result;
@@ -178,7 +179,7 @@ test "empty: a load remembers an empty file, and its save asks for that" {
 test "empty: a save of an empty file with no text writes nothing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .empty = true } }, "\n", null);
+    const job = try Saving.start(gpa, io, tmp.dir, .{ .path = "f", .quit = false, .form = .{ .empty = true } }, "\n", null, worker.onThread);
     job.wait();
     defer job.destroy();
     _ = try job.result;
