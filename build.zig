@@ -31,6 +31,12 @@ pub fn build(b: *std.Build) void {
     // For the `tsan` CI job: every module built with the thread sanitizer,
     // so a data race between the loop and a worker fails the test run.
     const sanitize_thread = b.option(bool, "sanitize-thread", "Build with the thread sanitizer (default: false)");
+    // The build runner's test protocol deadlocks with the test binary on
+    // macOS (TODO.md), so the macOS CI jobs run the test binaries as plain
+    // commands instead: each test prints as it starts and a failure is the
+    // binary's exit code. `--test-timeout` names a hung test only over the
+    // protocol.
+    const test_server = b.option(bool, "test-server", "Run the test binaries over the build runner's protocol (default: true)") orelse true;
 
     const mimalloc = b.dependency("mimalloc", .{});
 
@@ -91,7 +97,9 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run all tests");
     for ([_]*std.Build.Module{ mod, exe.root_module, integration }) |root| {
         const tests = b.addTest(.{ .root_module = root, .filters = test_filters });
-        test_step.dependOn(&b.addRunArtifact(tests).step);
+        const run = b.addRunArtifact(tests);
+        if (!test_server) run.stdio = .inherit;
+        test_step.dependOn(&run.step);
     }
 
     // Benchmarks build in ReleaseFast unless asked, whatever -Doptimize says.

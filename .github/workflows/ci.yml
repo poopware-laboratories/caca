@@ -61,6 +61,8 @@ jobs:
         run: shellcheck -s sh -S warning .github/scripts/*.sh scripts/*.sh
       - name: The gate's tests
         run: sh .github/scripts/gate_test.sh
+      - name: The hang report's tests
+        run: sh .github/scripts/hang_report_test.sh
 
   # glibc on Ubuntu, and macOS on Apple Silicon. The macOS jobs run but
   # are not required (see `ci`): their hosted runners went unavailable for
@@ -72,10 +74,14 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         optimize: [debug, safe]
     runs-on: ${{ matrix.os }}
-    # A hung test fails within --test-timeout, naming itself. A hang outside
-    # any test (compiling, the build runner, a test binary's start or exit)
-    # fails at its step's timeout-minutes of 15 (the slowest step takes
-    # about 3 today); the job's 45 is the last resort.
+    # A hung test fails within --test-timeout, naming itself, where the
+    # test binary runs over the build runner's protocol. On macOS it does
+    # not (-Dtest-server=false): that protocol deadlocks there (TODO.md),
+    # and the binary prints each test as it starts instead. A hang outside
+    # any test prints nothing: hang_report.sh reports where it hung after
+    # eight minutes on macOS, and the step's timeout-minutes of 15 (the
+    # slowest step takes about 3 today) is the backstop; the job's 45 the
+    # last resort.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,12 +90,14 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           cache-key: ${{ github.job }}-${{ matrix.optimize }}
-      - run: zig build test -Doptimize=${{ matrix.optimize }} --summary all --test-timeout 3m
+      - name: The tests
+        run: sh .github/scripts/hang_report.sh 480 zig build test -Doptimize=${{ matrix.optimize }} -Dtest-server=${{ matrix.os != 'macos-latest' }} --summary all --test-timeout 3m
         timeout-minutes: 15
       # The shipping configuration also runs with mimalloc's hardening off,
       # so a test cannot pass only because of the padding it adds.
       - if: matrix.optimize == 'safe'
-        run: zig build test -Doptimize=safe -Dmimalloc-secure=off --summary all --test-timeout 3m
+        name: The tests, without mimalloc's hardening
+        run: sh .github/scripts/hang_report.sh 480 zig build test -Doptimize=safe -Dmimalloc-secure=off -Dtest-server=${{ matrix.os != 'macos-latest' }} --summary all --test-timeout 3m
         timeout-minutes: 15
       - if: matrix.optimize == 'safe'
         name: The shipping build, packed

@@ -51,9 +51,12 @@ Build options: `-Doptimize=debug|safe|fast|small` (Zig 0.17 names; the old
 `kak`, `hx`, `nvim`, `vim`, `flow`, each `name=path` when not on `PATH`),
 `-Dlto=none|full|thin`
 and `-Demit-relocs=true` (link-time optimization, and the relocations
-`llvm-bolt` needs; the `Makefile` sets both), and `-Dsanitize-thread=true`
+`llvm-bolt` needs; the `Makefile` sets both), `-Dsanitize-thread=true`
 (every module built with the thread sanitizer, as the `tsan` CI job runs
-the tests).
+the tests), and `-Dtest-server=false` (run the test binaries as plain
+commands instead of over the build runner's protocol, which deadlocks on
+macOS: the macOS CI jobs set it, and `--test-timeout` names a hung test
+only over the protocol).
 
 - **Toolchain:** Zig 0.17.1, pinned by `minimum_zig_version` in
   `build.zig.zon`. Use exactly that version; Zig's standard library changes

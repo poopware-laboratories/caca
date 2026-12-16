@@ -633,8 +633,30 @@ Safety first, then the biggest daily gains.
         kernel's, and `Tty.restore` had already let SIGHUP end the
         process. The end signals (and SIGXFSZ) now stay caught until
         `releaseSignals`, after recovery: 0 lost in 10
-  - [ ] S: if the macOS failure comes back, read what the new report
-        says and fix that cause
+  - [x] S: a hang outside the tests says where it hung, instead of
+        printing nothing until the step's 15 minutes: `zig build test`
+        runs under `.github/scripts/hang_report.sh`, which after eight
+        minutes prints the processes under it and `sample`s the stuck
+        ones, then kills them, so the run fails with a report. The
+        watchdog's platform can be overridden (`HANG_REPORT_OS`), so it
+        is exercised on Linux where macOS cannot be run
+  - [x] S: if the macOS failure comes back, read what the new report
+        says and fix that cause. It came back: on 2026-12-16 the `safe`
+        job of `main` and both jobs of #85, #86, #88 and #89 printed
+        nothing for the step's whole 15 minutes, in both modes, at a
+        rate of about one run in two. The first report (the watchdog's
+        `sample`) named it: the test binary waits in `receiveMessage`
+        for the next test while the build runner (`maker`) waits for a
+        child in `waitpid` and its threads wait on a lock. The build
+        runner's test protocol deadlocks with the test binary on macOS,
+        outside every test, so `--test-timeout` cannot name it. The
+        macOS jobs run the test binaries as plain commands now
+        (`-Dtest-server=false`): each test prints as it starts, a
+        failure is the binary's exit code, and a hang is the
+        watchdog's to report
+  - [ ] S: report the build runner's test-protocol deadlock to Zig and
+        drop `-Dtest-server=false` from the macOS jobs once a release
+        fixes it (0.17.1 is the latest, so there is no newer pin yet)
   - [ ] S: make the macOS test jobs required again. Since 2026-12-09
         they run without blocking (`OPTIONAL_JOBS` in `ci.yml`), after
         hosted macOS runners went unavailable for whole runs (no runner
