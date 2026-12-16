@@ -30,9 +30,19 @@ const Stops = struct {
 /// Stops the editor that catches it, as caca does with SIGTSTP. A stop
 /// signal left to its default action is discarded where the test
 /// process's group is orphaned (CI, `setsid`: POSIX, "orphaned process
-/// group"); SIGSTOP never is.
+/// group"); SIGSTOP never is. It is sent to the process, not raised at
+/// the thread: Apple's `raise` is `pthread_kill`, which takes a lock
+/// that a handler can catch held, and the stop never comes.
 fn stopSelf(_: posix.SIG) callconv(.c) void {
-    _ = std.c.raise(.STOP);
+    _ = std.c.kill(std.c.getpid(), .STOP);
+}
+
+/// The fake editor, waiting for the signal the parent sends on. An alarm
+/// ends it after five seconds, so a signal that never comes fails the
+/// test on the code it saw instead of hanging the suite.
+fn waitToBeEnded() noreturn {
+    _ = std.c.alarm(5);
+    while (true) _ = pause();
 }
 
 /// Watches the child as the editor's parent does, from `dir`, the editor
@@ -120,9 +130,7 @@ test "supervising: an end or a stop asked of the parent goes to the editor" {
     defer pty.close();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const p = supervising.start(pty.slave, pty.slave) orelse {
-        while (true) _ = pause();
-    };
+    const p = supervising.start(pty.slave, pty.slave) orelse waitToBeEnded();
     // Sent to this process, which forwards it: the child, with no
     // handler of its own, ends by it.
     _ = std.c.kill(std.c.getpid(), .TERM);
@@ -140,9 +148,7 @@ test "supervising: a hang-up sent to the parent reaches the editor too" {
     defer pty.close();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const p = supervising.start(pty.slave, pty.slave) orelse {
-        while (true) _ = pause();
-    };
+    const p = supervising.start(pty.slave, pty.slave) orelse waitToBeEnded();
     _ = std.c.kill(std.c.getpid(), .HUP);
     var buf: [256]u8 = undefined;
     var err: std.Io.Writer = .fixed(&buf);
@@ -163,9 +169,7 @@ test "supervising: an interrupt or a quit asked of the parent goes to the editor
         defer pty.close();
         var tmp = std.testing.tmpDir(.{});
         defer tmp.cleanup();
-        const p = supervising.start(pty.slave, pty.slave) orelse {
-            while (true) _ = pause();
-        };
+        const p = supervising.start(pty.slave, pty.slave) orelse waitToBeEnded();
         _ = std.c.kill(std.c.getpid(), sig);
         var buf: [256]u8 = undefined;
         var err: std.Io.Writer = .fixed(&buf);
@@ -193,9 +197,7 @@ test "supervising: a stop asked of the parent stops the editor, and is followed"
     // the signal comes; the parent's own replaces it here.
     const catching: posix.Sigaction = .{ .handler = .{ .handler = stopSelf }, .mask = posix.sigemptyset(), .flags = 0 };
     posix.sigaction(.TSTP, &catching, null);
-    const p = supervising.start(pty.slave, pty.slave) orelse {
-        while (true) _ = pause();
-    };
+    const p = supervising.start(pty.slave, pty.slave) orelse waitToBeEnded();
     // Not this process: the editor, with no handler of its own, stops.
     _ = std.c.kill(std.c.getpid(), .TSTP);
     var buf: [256]u8 = undefined;
