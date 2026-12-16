@@ -54,6 +54,17 @@ test "wait: a frame is done once the editor has been quiet for the gap" {
     try expectEqual(Wait.Next{ .done = 10 * ms }, w.next(9000 * ms));
 }
 
+test "wait: a key's short gap ends the frame before a later redraw" {
+    // A key's answer comes at once; Kakoune sends a window-title update
+    // 50 ms later. A 10 ms gap ends the frame at the answer, not at it.
+    var w: Wait = try .init(0, "", .{ .gap = 10 * ms, .limit = 5000 * ms });
+    w.take(1 * ms, "answer");
+    try expectEqual(Wait.Next{ .wait = 10 * ms }, w.next(1 * ms));
+    try expectEqual(Wait.Next{ .done = 1 * ms }, w.next(11 * ms));
+    w.take(51 * ms, "title");
+    try expectEqual(Wait.Next{ .done = 51 * ms }, w.next(61 * ms));
+}
+
 test "wait: bytes before the marker are not the frame" {
     var w: Wait = try .init(0, "MARK", .{ .gap = 30 * ms, .limit = 5000 * ms });
     w.take(2 * ms, "loading...");

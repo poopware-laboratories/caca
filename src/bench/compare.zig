@@ -2,7 +2,10 @@
 //! (ReleaseSafe, as shipped), alone or beside the editors listed, each
 //! run on a fresh pseudo-terminal with the same files and the same keys,
 //! timed from the start (launch, key sent) to the last byte of the frame
-//! that answers it. Prints a Markdown table, a column per editor.
+//! that answers it. A launch or an open ends its frame after 60 ms of
+//! quiet; a key after 10 ms, so an editor's later output (Kakoune's
+//! window-title update comes 50 ms after the key) is not counted as the
+//! answer. Prints a Markdown table, a column per editor.
 //!
 //! The pure parts live in `caca.compare`: the replies to the editors'
 //! terminal queries, when a frame has come, the files and the report.
@@ -59,7 +62,7 @@ fn open(ctx: Context, editor: Editor, file: []const u8, runs: usize, limit: u64)
     var memory: u64 = 0;
     for (times) |*t| {
         var run = try ctx.start(editor, file);
-        const cell = try run.frame(now(ctx.io), files.marker, limit);
+        const cell = try run.frame(now(ctx.io), files.marker, pty.gap, limit);
         memory = @max(memory, run.stop());
         switch (cell) {
             .time => |ns| t.* = ns,
@@ -74,11 +77,11 @@ fn open(ctx: Context, editor: Editor, file: []const u8, runs: usize, limit: u64)
 fn presses(ctx: Context, editor: Editor, file: []const u8, key: []const u8, count: usize) !Cell {
     var run = try ctx.start(editor, file);
     defer _ = run.stop();
-    const first = try run.frame(now(ctx.io), files.marker, 30 * sec);
+    const first = try run.frame(now(ctx.io), files.marker, pty.gap, 30 * sec);
     if (first != .time) return first;
     const times = try ctx.arena.alloc(u64, count);
     for (times) |*t| {
-        const cell = try run.frame(try run.send(key), "", 10 * sec);
+        const cell = try run.frame(try run.send(key), "", pty.key_gap, 10 * sec);
         if (cell != .time) return cell;
         t.* = cell.time;
     }
@@ -91,24 +94,24 @@ fn presses(ctx: Context, editor: Editor, file: []const u8, key: []const u8, coun
 fn selections(ctx: Context, editor: Editor) ![4]Cell {
     const select = editor.profile.select orelse return @splat(.unsupported);
     var run = try ctx.start(editor, "words.txt");
-    const first = try run.frame(now(ctx.io), files.marker, 30 * sec);
+    const first = try run.frame(now(ctx.io), files.marker, pty.gap, 30 * sec);
     if (first != .time) {
         _ = run.stop();
         return @splat(first);
     }
     var made: Cell = undefined;
     for (select) |key| {
-        made = try run.frame(try run.send(key), "", 120 * sec);
+        made = try run.frame(try run.send(key), "", pty.key_gap, 120 * sec);
         if (made != .time) break;
     }
     var typed: Cell = made;
     var next: Cell = made;
     if (made == .time) {
-        if (editor.profile.insert) |key| _ = try run.frame(try run.send(key), "", 120 * sec);
-        typed = try run.frame(try run.send("x"), "", 120 * sec);
+        if (editor.profile.insert) |key| _ = try run.frame(try run.send(key), "", pty.key_gap, 120 * sec);
+        typed = try run.frame(try run.send("x"), "", pty.key_gap, 120 * sec);
         var times: [10]u64 = undefined;
         next = for (&times) |*t| {
-            const cell = try run.frame(try run.send("x"), "", 120 * sec);
+            const cell = try run.frame(try run.send("x"), "", pty.key_gap, 120 * sec);
             if (cell != .time) break cell;
             t.* = cell.time;
         } else .{ .times = compare.report.summarize(&times).? };

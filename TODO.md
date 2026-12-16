@@ -79,7 +79,7 @@ built in.
 | Key hints and a command palette | Kakoune and Helix (hints), flow (both) | Phase 2: key hints; Phase 4: command palette |
 | System clipboard, clipboard history | Helix, Neovim, Vim, flow (history) | Phase 2: system clipboard |
 | Files past 256 MiB | all five ("Measured") | Phase 2: large files |
-| A key answered faster, 100 MiB opened faster | Vim (keys), Helix (100 MiB) ("Measured") | Phase 2: speed |
+| A key answered faster, 100 MiB opened faster | Vim, Kakoune and Neovim (keys); Helix (100 MiB) ("Measured") | Phase 2: speed |
 | Smart-case search | Helix, Neovim, Vim, flow | Phase 2: smart-case search |
 | Paragraph reflow | Helix, Neovim, Vim, flow | Phase 2: reflow |
 | `file:line` and `+line` on the command line | all five | Phase 2: command line |
@@ -106,7 +106,7 @@ screen has been quiet for 60 ms:
 |---|---:|---:|---:|---:|---:|---:|
 | startup to first frame (10 runs) | 0.99 ms (p90 1.18 ms, max 1.23 ms) | 1.78 ms (p90 1.92 ms, max 2.11 ms) | 16.4 ms (p90 20.5 ms, max 21.1 ms) | 13.4 ms (p90 14.2 ms, max 21.2 ms) | 10.7 ms (p90 11.2 ms, max 12.6 ms) | 31.7 ms (p90 31.8 ms, max 49.7 ms) |
 | memory at startup | 11.2 MiB | 6.7 MiB | 20.7 MiB | 9.7 MiB* | 19.2 MiB | 22.6 MiB |
-| keypress to frame (200 Down, 1 MiB file) | 0.62 ms (p90 0.68 ms, max 0.74 ms) | 50.6 ms† (p90 50.7 ms, max 50.8 ms) | 0.99 ms (p90 1.12 ms, max 2.55 ms) | 0.71 ms (p90 0.83 ms, max 26.9 ms) | 0.40 ms (p90 0.48 ms, max 0.60 ms) | 302.4 ms† (p90 302.9 ms, max 303.2 ms) |
+| keypress to frame (200 Down, 1 MiB file)‡ | 0.37 ms (p90 0.42 ms, max 0.61 ms) | 0.12 ms (p90 0.15 ms, max 0.37 ms) | 0.70 ms (p90 0.76 ms, max 1.10 ms) | 0.33 ms (p90 0.45 ms, max 4.46 ms) | 0.09 ms (p90 0.12 ms, max 0.31 ms) | 1.18 ms (p90 1.36 ms, max 1.47 ms) |
 | open 1 MiB (5 runs) | 2.23 ms (p90 2.47 ms, max 2.47 ms) | 3.24 ms (p90 3.69 ms, max 3.69 ms) | 18.0 ms (p90 18.5 ms, max 18.5 ms) | 15.1 ms (p90 16.0 ms, max 16.0 ms) | 12.2 ms (p90 12.6 ms, max 12.6 ms) | 44.5 ms (p90 45.1 ms, max 45.1 ms) |
 | memory, 1 MiB | 18.1 MiB | 9.0 MiB | 21.8 MiB | 9.5 MiB* | 20.6 MiB | 25.0 MiB |
 | open 100 MiB (3 runs) | 108.2 ms (p90 150.2 ms, max 150.2 ms) | 138.8 ms (p90 141.7 ms, max 141.7 ms) | 105.3 ms (p90 107.1 ms, max 107.1 ms) | 153.2 ms (p90 154.1 ms, max 154.1 ms) | 138.7 ms (p90 139.1 ms, max 139.1 ms) | 1.12 s (p90 1.16 s, max 1.16 s) |
@@ -127,9 +127,14 @@ are too low. It counts every process under an editor now: Neovim 0.9.5
 19.5 MiB at startup, 20.6 MiB on 1 MiB, 135.3 MiB on 100 MiB, 1204.3
 MiB on 1 GiB and 49.3 MiB on a 10 MiB line. The next pass replaces
 these rows.
-† Every one of the 200 keys takes the same time: the editor seems to
-draw again after the key, and the 60 ms wait for a quiet screen counts
-it. Not counted as lost or won until checked (an item below).
+‡ The keypress row was measured again on 2026-12-16 (x86_64 Linux, the
+same 120x40 pseudo-terminal; Kakoune 2026.05.21, Helix 25.07.1,
+Neovim 0.13.0, Vim 9.2.1252, flow 0.7.2) after the driver stopped
+counting what an editor draws after the answer: Kakoune's 50.6 ms was
+its window-title update 50 ms after a 0.1 ms answer, and flow 0.7.2 no
+longer shows the 302 ms of its development build. The rest of the table
+is from 2026-11-15.
+
 The files measured began with the marker `neocaca-compare-top`; since
 the rename to caca it reads `caca-compare-top`, four bytes shorter,
 every other byte the same.
@@ -141,8 +146,8 @@ aim is a table with no row caca loses to any of them. caca is
 fastest to start, to open small files and long lines, and with 10,000
 selections. It is behind in these rows, each an item below:
 
-- a key answered in 0.62 ms to Vim's 0.40, and 100 MiB opened in 108 ms
-  to Helix's 105 (Phase 2: speed);
+- a key answered in 0.37 ms to Vim's 0.09, Kakoune's 0.12 and Neovim's
+  0.33, and 100 MiB opened in 108 ms to Helix's 105 (Phase 2: speed);
 - files past `max_file` (256 MiB), which all five open (Phase 2: large
   files).
 
@@ -575,14 +580,14 @@ Safety first, then the biggest daily gains.
         descendant's peak (`compare/memory.zig`, tested on scripted
         trees): Neovim 0.9.5 measures 1204 MiB with 1 GiB open; macOS
         still counts the editor alone
-  - [ ] S: keypress rows checked where every key takes the same time
-        (Kakoune 50.6 ms, flow 302 ms on 2026-11-15): find with
-        `--trace` what each draws after the key, and time the frame
-        that answers it rather than the redraws after, or say why not.
-        Not reproduced with Kakoune 2022.10.31 (Ubuntu's package,
-        2026-12-09): it answers a key in 0.65 ms (p90 0.81) with one
-        frame per key, so the pattern came with a later release; check
-        it with Kakoune 2026.05.21 and flow's development build
+  - [x] S: keypress rows checked where every key takes the same time
+        (Kakoune 50.6 ms, flow 302 ms on 2026-11-15): `--trace` showed
+        Kakoune 2026.05.21 answering in 0.1 ms, then a 56-byte
+        window-title update 50 ms later that the 60 ms quiet counted. A
+        key's frame now ends after 10 ms of quiet (`pty.key_gap`), so
+        the answer is timed and the title is not. flow 0.7.2 no longer
+        shows the 302 ms (1.18 ms); its development build was not run.
+        The keypress row is measured again in "Measured" (2026-12-16)
 - **PR: multiple buffers.** Splits build on this.
   - [x] M: a list of documents with a current index, each keeping its
         own path, selections, history and save state (no new keys yet):
@@ -832,10 +837,11 @@ Safety first, then the biggest daily gains.
         (`Buffer.initOwned`): 117.3 MiB, and a 10 MiB line 13.4 MiB
         to Kakoune's 26.6, measured with `zig build compare`
 - **PR: speed.** The rows of "Measured" another editor wins on time.
-  - [ ] S: a key answered in 0.62 ms to Vim's 0.40: profile one Down on
-        the 1 MiB file and cut what a frame does that it need not
-        (mimalloc v3.7.2 made it 0.06 ms slower, 0.68 to 0.74 on the
-        slower host: look at its purges first)
+  - [ ] S: a key answered in 0.37 ms to Vim's 0.09, Kakoune's 0.12 and
+        Neovim's 0.33 (2026-12-16; 0.62 to Vim's 0.40 on 2026-11-15):
+        profile one Down on the 1 MiB file and cut what a frame does
+        that it need not (mimalloc v3.7.2 made it 0.06 ms slower, 0.68
+        to 0.74 on the slower host: look at its purges first)
   - [ ] S: the first key typed at 10,000 selections went from 2.24 ms to
         2.84 with mimalloc v3.7.2 (the next ten did not): find what that
         first edit allocates and why it costs more now
