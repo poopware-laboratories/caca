@@ -157,11 +157,38 @@ Every binding is documented in [`docs/keys.md`](docs/keys.md).
 | `zig build compare -Deditors=kak,hx,nvim,vim,flow` | caca, beside the editors listed, on a pseudo-terminal |
 | `zig build ratio -- <diff>` | The 3:1 test rule counted over a diff, as CI counts it |
 
+### Installing with Nix
+
+The flake builds the shipping binary (ReleaseSafe, full link-time
+optimization, mimalloc's hardening) and installs it:
+
+```sh
+nix profile install github:poopware-laboratories/caca
+# or, from a checkout
+nix profile install .
+```
+
+`nix run .` runs it without installing. The flake exports an overlay for
+a NixOS configuration:
+
+```nix
+{
+  inputs.caca.url = "github:poopware-laboratories/caca";
+  # ...
+  nixpkgs.overlays = [ inputs.caca.overlays.default ];
+  environment.systemPackages = [ pkgs.caca ];
+}
+```
+
+`nix develop` gives Zig 0.17.1, the editors `zig build compare` measures,
+and seeds Zig's package cache with the pinned mimalloc tarball, so a
+plain `zig build` works offline (Zig's HTTP client does not use a proxy).
+
 ### Installing locally
 
-Until packages are published, caca can be installed to
-`/usr/local/bin`. Run these targets as an ordinary user; `sudo` (or
-`doas`) is requested only for the final copy.
+Outside Nix, caca can be installed to `/usr/local/bin`. Run these
+targets as an ordinary user; `sudo` (or `doas`) is requested only for
+the final copy.
 
 | Command | Purpose |
 |---------|---------|
