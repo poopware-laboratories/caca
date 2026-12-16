@@ -3,8 +3,8 @@
 # hung instead of waiting for the step's timeout. `zig build test` on macOS
 # has printed nothing for a step's whole 15 minutes (TODO.md): the hang is
 # outside every test, so `--test-timeout` cannot name it. After `limit`
-# seconds this prints the processes under the command and samples the
-# stuck ones, then kills them, so the step fails with a report.
+# seconds this prints the processes under the command, samples every one of
+# them, and kills them all, so the step fails with a report.
 #
 # Usage: hang_report.sh <limit-seconds> <command> [args...]
 #
@@ -20,6 +20,25 @@ if [ "${HANG_REPORT_OS:-$(uname -s)}" != Darwin ]; then
 	exec "$@"
 fi
 
+# The process `$1` and everything under it, the command first: the build
+# runner runs its tests as grandchildren, and a hang is usually one of
+# those.
+tree() {
+	ps -Ao pid,ppid | awk -v root="$1" '
+		{ children[$2] = children[$2] " " $1 }
+		END {
+			frontier = root
+			while (frontier != "") {
+				n = split(frontier, pids, " ")
+				frontier = ""
+				for (i = 1; i <= n; i++) {
+					print pids[i]
+					frontier = frontier " " children[pids[i]]
+				}
+			}
+		}'
+}
+
 "$@" &
 pid=$!
 (
@@ -31,15 +50,16 @@ pid=$!
 	done
 	echo "::error::$1 ran for $limit seconds; where it is:"
 	ps -Ao pid,ppid,stat,etime,command | grep -E 'zig|/test' | grep -v grep || true
-	{
-		pgrep -P "$pid" 2>/dev/null || true
-		echo "$pid"
-	} | while read -r child; do
-		echo "--- sample of $child"
-		sample "$child" 1 1 -mayDie -file /dev/stdout 2>&1 | head -60 || true
+	tree "$pid" | while read -r p; do
+		echo "--- sample of $p"
+		sample "$p" 1 1 -mayDie -file /dev/stdout 2>&1 | head -60 || true
 	done
-	pkill -KILL -P "$pid" 2>/dev/null || true
-	kill -KILL "$pid" 2>/dev/null || true
+	# Every process, not just the children: a killed `zig build` would
+	# otherwise leave its `maker` and the test binary holding the step's
+	# output open, and the step would wait for them until its own timeout.
+	tree "$pid" | while read -r p; do
+		kill -KILL "$p" 2>/dev/null || true
+	done
 ) &
 watchdog=$!
 status=0
