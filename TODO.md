@@ -653,7 +653,19 @@ Safety first, then the biggest daily gains.
         macOS jobs run the test binaries as plain commands now
         (`-Dtest-server=false`): each test prints as it starts, a
         failure is the binary's exit code, and a hang is the
-        watchdog's to report
+        watchdog's to report. It came back once more after #92, with a
+        second cause (the piece below)
+  - [x] S: the fake editor that catches the stop signal stops itself
+        with a process-directed `kill(getpid(), SIGSTOP)`, not `raise`:
+        Apple's `raise` is `pthread_kill`, which takes a lock that a
+        handler can catch held, and the stop never came. Every fake
+        editor that waits for a signal the parent sends on now ends
+        itself with an alarm after five seconds, so a signal that never
+        comes fails the test on the code it saw instead of hanging the
+        suite. `main` after #92 hung for eight minutes in the stop
+        test's `waitpid` (test 1858, said by the watchdog's report);
+        with the forwarded stop dropped, the test fails in five
+        seconds with "expected 137, found 142"
   - [ ] S: report the build runner's test-protocol deadlock to Zig and
         drop `-Dtest-server=false` from the macOS jobs once a release
         fixes it (0.17.1 is the latest, so there is no newer pin yet)
