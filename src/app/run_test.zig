@@ -1,7 +1,6 @@
 //! `run` end to end: arguments in, exit code and both output streams out.
 
 const std = @import("std");
-const build_options = @import("build_options");
 const cli = @import("../cli.zig");
 const Code = @import("exit.zig").Code;
 const run_mod = @import("run.zig");
@@ -32,8 +31,11 @@ test "--help prints the usage and succeeds" {
     try expectRun(&.{"--help"}, .ok, cli.usage, "");
 }
 
-test "--version prints the version from build.zig.zon" {
-    try expectRun(&.{"-V"}, .ok, "caca " ++ build_options.version ++ "\n", "");
+test "--version prints the version and how the build was made" {
+    var buf: [256]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    try cli.version.write(&w, cli.version.built());
+    try expectRun(&.{"-V"}, .ok, w.buffered(), "");
 }
 
 test "an unknown flag is a usage error on stderr" {

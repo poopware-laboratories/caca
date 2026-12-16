@@ -7,7 +7,7 @@ pub const text =
     \\       caca -- [file...]   (names after -- are never flags)
     \\
     \\  -h, --help      Show this help
-    \\  -V, --version   Show the version
+    \\  -V, --version   Show the version and how this build was made
     \\
 ;
 

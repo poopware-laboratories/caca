@@ -23,13 +23,17 @@
           }
         );
 
-      version = "0.0.0-unstable-${self.shortRev or self.dirtyShortRev or "dirty"}";
+      # The version comes from build.zig.zon, the one place it is written;
+      # the revision is where this tree is, for `--version` to say.
+      revision = self.shortRev or self.dirtyShortRev or "dirty";
+      commit = self.shortRev or self.dirtyShortRev or "";
+      version = "${import ./nix/version.nix { src = self; }}-unstable-${revision}";
 
       package =
         pkgs:
         pkgs.callPackage ./nix/package.nix {
           src = self;
-          inherit version;
+          inherit version commit;
           mimallocTarball = pkgs.callPackage ./nix/mimalloc.nix { };
         };
     in
@@ -44,7 +48,7 @@
       overlays.default = final: _prev: {
         caca = final.callPackage ./nix/package.nix {
           src = self;
-          inherit version;
+          inherit version commit;
           mimallocTarball = final.callPackage ./nix/mimalloc.nix { };
         };
       };

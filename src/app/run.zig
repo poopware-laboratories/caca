@@ -3,7 +3,6 @@
 //! it (`run_test.zig`).
 
 const std = @import("std");
-const build_options = @import("build_options");
 const cli = @import("../cli.zig");
 const exit = @import("exit.zig");
 const editing = @import("edit.zig");
@@ -19,7 +18,7 @@ pub fn run(env: Env, args: []const []const u8, out: *std.Io.Writer, err: *std.Io
     };
     switch (command) {
         .help => try out.writeAll(cli.usage),
-        .version => try out.print("caca {s}\n", .{build_options.version}),
+        .version => try cli.version.write(out, cli.version.built()),
         .edit => |files| return editing.edit(env, files, err),
     }
     return .ok;
