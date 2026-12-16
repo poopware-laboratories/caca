@@ -29,7 +29,12 @@ pub const rows = 40;
 pub const ms = std.time.ns_per_ms;
 /// Quiet that ends a frame: longer than any pause inside one, shorter
 /// than a person waits between keys.
-const gap = 60 * ms;
+pub const gap = 60 * ms;
+/// Quiet that ends the frame answering a key: long enough for the answer
+/// to arrive in pieces, short enough not to count what an editor draws
+/// later on its own (Kakoune updates the window title 50 ms after the
+/// key, which is not the answer).
+pub const key_gap = 10 * ms;
 
 /// TIOCSWINSZ, or its BSD encoding where std lacks it (macOS).
 const set_winsize: u32 = if (@hasDecl(posix.T, "IOCSWINSZ"))
@@ -138,9 +143,9 @@ pub const Run = struct {
     }
 
     /// The frame that shows `marker` (any output if empty), timed from
-    /// `start`.
-    pub fn frame(self: *Run, since: u64, marker: []const u8, limit: u64) !Cell {
-        var wait: compare.Wait = try .init(since, marker, .{ .gap = gap, .limit = limit });
+    /// `start`, ended by `quiet` nanoseconds without output.
+    pub fn frame(self: *Run, since: u64, marker: []const u8, quiet: u64, limit: u64) !Cell {
+        var wait: compare.Wait = try .init(since, marker, .{ .gap = quiet, .limit = limit });
         while (true) {
             switch (wait.next(now(self.io))) {
                 .done => |ns| return .{ .time = ns },
