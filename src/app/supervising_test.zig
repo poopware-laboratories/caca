@@ -27,14 +27,17 @@ const Stops = struct {
     }
 };
 
-/// Stops the editor that catches it, as caca does with SIGTSTP. A stop
-/// signal left to its default action is discarded where the test
-/// process's group is orphaned (CI, `setsid`: POSIX, "orphaned process
-/// group"); SIGSTOP never is. It is sent to the process, not raised at
-/// the thread: Apple's `raise` is `pthread_kill`, which takes a lock
-/// that a handler can catch held, and the stop never comes.
-fn stopSelf(_: posix.SIG) callconv(.c) void {
-    _ = std.c.kill(std.c.getpid(), .STOP);
+/// The pipe the editor says it got a stop on, or -1; set before the fork.
+var said: std.atomic.Value(posix.fd_t) = .init(-1);
+
+/// The editor's handler for the stop the parent sends on: it says so on
+/// the pipe and ends. Nothing stops, so neither the editor nor the test
+/// process can be left stopped, which a signal sent at a stopped child
+/// once did here.
+fn saidStop(_: posix.SIG) callconv(.c) void {
+    const fd = said.load(.acquire);
+    if (fd >= 0) _ = std.c.write(fd, "s", 1);
+    std.c._exit(0);
 }
 
 /// The fake editor, waiting for the signal the parent sends on. An alarm
@@ -177,33 +180,29 @@ test "supervising: an interrupt or a quit asked of the parent goes to the editor
     }
 }
 
-/// Ends the stopped editor rather than continuing it, counting the stop.
-const EndOnStop = struct {
-    var count: usize = 0;
-    fn stop(child: posix.pid_t) void {
-        count += 1;
-        _ = std.c.kill(child, .KILL);
-        _ = std.c.kill(child, .CONT);
-    }
-};
-
-test "supervising: a stop asked of the parent stops the editor, and is followed" {
+test "supervising: a stop asked of the parent goes to the editor" {
     const pty: Pty = try .open();
     defer pty.close();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    EndOnStop.count = 0;
+    var fds: [2]posix.fd_t = undefined;
+    try expectEqual(0, std.c.pipe(&fds));
+    defer _ = std.c.close(fds[0]);
+    defer _ = std.c.close(fds[1]);
+    said.store(fds[1], .release);
     // The editor's handler, set before the fork so it is there before
     // the signal comes; the parent's own replaces it here.
-    const catching: posix.Sigaction = .{ .handler = .{ .handler = stopSelf }, .mask = posix.sigemptyset(), .flags = 0 };
+    const catching: posix.Sigaction = .{ .handler = .{ .handler = saidStop }, .mask = posix.sigemptyset(), .flags = 0 };
     posix.sigaction(.TSTP, &catching, null);
     const p = supervising.start(pty.slave, pty.slave) orelse waitToBeEnded();
-    // Not this process: the editor, with no handler of its own, stops.
+    // Sent to this process, which forwards it: the editor catches it.
     _ = std.c.kill(std.c.getpid(), .TSTP);
     var buf: [256]u8 = undefined;
     var err: std.Io.Writer = .fixed(&buf);
-    try expectEqual(137, p.watch(io, tmp.dir, null, &err, EndOnStop.stop));
-    try expectEqual(1, EndOnStop.count);
+    try expectEqual(0, watch(p, tmp.dir, null, &err));
+    var byte: [1]u8 = undefined;
+    try expectEqual(1, std.c.read(fds[0], &byte, 1));
+    try expectEqual('s', byte[0]);
 }
 
 test "supervising: an editor that cannot be waited for is a failure, said by nothing" {
