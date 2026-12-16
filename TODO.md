@@ -209,6 +209,9 @@ Done on 2026-10-22.
 - [x] Command line parsing, help and version
 - [x] Folder-per-subsystem layout
 - [x] Clean-room policy, Kakoune-inspired keybinding model documented
+- [x] Nix flake: `nix build` and `nix run` of the ReleaseSafe, full-LTO
+      build, an overlay for NixOS, and a dev shell that seeds Zig's
+      package cache with the pinned mimalloc tarball (2026-12-16)
 - **PR: split the files past about 400 lines, by topic**
   - [x] S: `edit/selecting.zig` (its moves went to `edit/moving.zig`)
   - [x] S: `edit/verbs_test.zig` (paste went to `paste_test.zig`) and
