@@ -963,6 +963,13 @@ Safety first, then the biggest daily gains.
   weekly release bumps the patch, and a phase closing sets the minor
   through a `Release-As:` footer (Phase 2 gives 0.2.0, Phase 3 0.3.0,
   Phase 4 1.0.0); a security fix (`fix(security): …`) releases at once.
+  The first version, 0.1.121 on 2026-12-16, is the points completed so
+  far counted into the patch (the yardstick's 1, Phase 0's 14, Phase 1's
+  43, Phase 2's 61 and Phase 4's 2), the minor 1 being Phase 1 closed:
+  everything of Phases 0 and 1 is done. It is written in build.zig.zon
+  alone: the Nix flake and package read it from there (`nix/version.nix`),
+  and `caca --version` says it with the commit, the compiler, and the
+  optimize, LTO, mimalloc-secure and target options the build took.
   - [x] M: the release tool, `zig build release` (`src/release/`): whether
         a run releases (weekly, at once for a security fix, a
         `Release-As:` footer or a missed week), the next version, the
