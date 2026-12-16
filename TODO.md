@@ -659,17 +659,19 @@ Safety first, then the biggest daily gains.
         failure is the binary's exit code, and a hang is the
         watchdog's to report. It came back once more after #92, with a
         second cause (the piece below)
-  - [x] S: the fake editor that catches the stop signal stops itself
-        with a process-directed `kill(getpid(), SIGSTOP)`, not `raise`:
-        Apple's `raise` is `pthread_kill`, which takes a lock that a
-        handler can catch held, and the stop never came. Every fake
-        editor that waits for a signal the parent sends on now ends
-        itself with an alarm after five seconds, so a signal that never
-        comes fails the test on the code it saw instead of hanging the
-        suite. `main` after #92 hung for eight minutes in the stop
-        test's `waitpid` (test 1858, said by the watchdog's report);
-        with the forwarded stop dropped, the test fails in five
-        seconds with "expected 137, found 142"
+  - [x] S: the stop the parent sends on is tested without stopping
+        anything: the fake editor catches the signal, writes a byte to a
+        pipe, and exits; the test reads the byte back, so the forward is
+        proven and no process is left stopped. The old test had the fake
+        editor stop itself with SIGSTOP, and on macOS the test process
+        itself was sometimes left stopped in `waitpid`
+        (`main` after #92 hung for eight minutes; the watchdog's sample
+        on #94 caught the test binary in state `T`). The stop being
+        followed stays covered by the fake editor that stops itself
+        twice. Every fake editor that waits for a signal the parent
+        sends on also ends itself with an alarm after five seconds, so
+        a signal that never comes fails the test on the code it saw
+        ("expected 0, found 142") instead of hanging the suite
   - [ ] S: report the build runner's test-protocol deadlock to Zig and
         drop `-Dtest-server=false` from the macOS jobs once a release
         fixes it (0.17.1 is the latest, so there is no newer pin yet)
