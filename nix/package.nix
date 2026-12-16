@@ -10,7 +10,10 @@
   gnutar,
   src,
   mimallocTarball,
-  version ? "0.0.0",
+  # The version is in build.zig.zon, which the flake reads too.
+  version ? (import ./version.nix { inherit src; }),
+  # The revision --version reports, which a store path cannot ask git for.
+  commit ? "",
 }:
 
 stdenv.mkDerivation {
@@ -42,6 +45,7 @@ stdenv.mkDerivation {
       -Doptimize=safe \
       -Dlto=full \
       -Dmimalloc-secure=on \
+      -Dcommit=${commit} \
       --prefix "$out"
     install -Dm644 LICENSE "$out/share/licenses/caca/LICENSE"
     install -Dm644 README.md "$out/share/doc/caca/README.md"
