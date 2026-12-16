@@ -28,6 +28,11 @@ pub fn build(b: *std.Build) void {
     // editor, and the relocations llvm-bolt needs to move its code.
     const lto = b.option(std.zig.LtoMode, "lto", "Link-time optimization of the editor (default: none)");
     const emit_relocs = b.option(bool, "emit-relocs", "Keep the editor's relocations, for llvm-bolt (default: false)") orelse false;
+    // What `--version` says of the build besides the version itself: the
+    // commit, from the checkout, or `-Dcommit=` where there is none to
+    // ask (a release tarball, the Nix store, which passes the flake's
+    // revision).
+    const commit = b.option([]const u8, "commit", "The commit --version reports (default: this checkout's short hash, or none)") orelse checkoutCommit(b);
     // For the `tsan` CI job: every module built with the thread sanitizer,
     // so a data race between the loop and a worker fails the test run.
     const sanitize_thread = b.option(bool, "sanitize-thread", "Build with the thread sanitizer (default: false)");
@@ -42,6 +47,9 @@ pub fn build(b: *std.Build) void {
 
     const options = b.addOptions();
     options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    options.addOption([]const u8, "commit", commit);
+    options.addOption([]const u8, "lto", if (lto) |mode| @tagName(mode) else "none");
+    options.addOption([]const u8, "mimalloc_secure", @tagName(secure));
     const options_mod = options.createModule();
 
     const mod = b.addModule("caca", .{
@@ -202,6 +210,15 @@ pub fn build(b: *std.Build) void {
     release_cmd.stdio = .inherit;
     release_cmd.has_side_effects = true;
     b.step("release", "Plan and prepare a release (-- due|prepare|version|notes|formula|pkgbuild ...)").dependOn(&release_cmd.step);
+}
+
+/// The short hash of the checkout this build runs in, for `--version`;
+/// empty where there is no checkout to ask (a release tarball, the Nix
+/// store), which `-Dcommit=` fills in instead.
+fn checkoutCommit(b: *std.Build) []const u8 {
+    var code: u8 = 0;
+    const out = b.runAllowFail(&.{ "git", "rev-parse", "--short", "HEAD" }, &code, .ignore) catch return "";
+    return std.mem.trim(u8, out, " \t\r\n");
 }
 
 /// Compiles mimalloc's single-file build into `mod`. No CMake: the defines
