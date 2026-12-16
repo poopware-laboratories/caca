@@ -637,9 +637,13 @@ Safety first, then the biggest daily gains.
         printing nothing until the step's 15 minutes: `zig build test`
         runs under `.github/scripts/hang_report.sh`, which after eight
         minutes prints the processes under it and `sample`s the stuck
-        ones, then kills them, so the run fails with a report. The
-        watchdog's platform can be overridden (`HANG_REPORT_OS`), so it
-        is exercised on Linux where macOS cannot be run
+        ones, then kills them, so the run fails with a report. It kills
+        and samples every process under the step, not just the
+        children: a killed `zig build` leaves its `maker` and the test
+        binary holding the step's output open, and the step then waited
+        out its 15 minutes anyway (#93's macOS jobs). The watchdog's
+        platform can be overridden (`HANG_REPORT_OS`), so it is
+        exercised on Linux where macOS cannot be run
   - [x] S: if the macOS failure comes back, read what the new report
         says and fix that cause. It came back: on 2026-12-16 the `safe`
         job of `main` and both jobs of #85, #86, #88 and #89 printed
