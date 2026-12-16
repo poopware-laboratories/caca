@@ -634,7 +634,21 @@ Safety first, then the biggest daily gains.
         process. The end signals (and SIGXFSZ) now stay caught until
         `releaseSignals`, after recovery: 0 lost in 10
   - [ ] S: if the macOS failure comes back, read what the new report
-        says and fix that cause
+        says and fix that cause. It came back: on 2026-12-16 the `safe`
+        job of `main` and both jobs of #85, #86, #88 and #89 printed
+        nothing for the step's whole 15 minutes, in both modes, at a
+        rate of about one run in two. A hang inside a test names itself
+        within `--test-timeout` (3m), so this one is outside every test
+        (the build runner or the compiler), and the report named
+        nothing. A hang outside the tests is now reported (the piece
+        below); the cause is next
+  - [x] S: a hang outside the tests says where it hung, instead of
+        printing nothing until the step's 15 minutes: `zig build test`
+        runs under `.github/scripts/hang_report.sh`, which after eight
+        minutes prints the processes under it and `sample`s the stuck
+        ones, then kills them, so the run fails with a report. The
+        watchdog's platform can be overridden (`HANG_REPORT_OS`), so it
+        is exercised on Linux where macOS cannot be run
   - [ ] S: make the macOS test jobs required again. Since 2026-12-09
         they run without blocking (`OPTIONAL_JOBS` in `ci.yml`), after
         hosted macOS runners went unavailable for whole runs (no runner
